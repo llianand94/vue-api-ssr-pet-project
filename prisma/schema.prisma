@@ -1,0 +1,60 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+model Vehicle {
+  id         Int    @id @default(autoincrement())
+  make       String
+  makeSlug   String
+  model      String
+  modelSlug  String
+  generation String
+  yearFrom   Int
+  yearTo     Int?
+  engine     String
+
+  @@unique([makeSlug, modelSlug, generation, engine])
+  @@index([makeSlug, modelSlug])
+  @@map("vehicle")
+}
+
+model PartNumber {
+  id               Int    @id @default(autoincrement())
+  // string: numbers like "0 986 494 105" contain spaces, dashes and leading zeros
+  number           String
+  numberNormalized String
+  partId           Int
+  part             Part   @relation(fields: [partId], references: [id])
+
+  @@index([numberNormalized])
+  @@map("part_number")
+}
+
+model Part {
+  id          Int          @id @default(autoincrement())
+  slug        String       @unique
+  name        String       @db.VarChar(255)
+  brand       String
+  description String       @db.Text
+  partNumbers PartNumber[]
+  price       Decimal?     @db.Decimal(10, 2)
+  categoryId  Int
+  category    Category     @relation(fields: [categoryId], references: [id])
+
+  @@index([categoryId])
+  @@map("part")
+}
+
+model Category {
+  id    Int    @id @default(autoincrement())
+  slug  String @unique
+  name  String
+  parts Part[]
+
+  @@map("category")
+}
