@@ -8,7 +8,7 @@ datasource db {
 }
 
 model Vehicle {
-  id         Int    @id @default(autoincrement())
+  id         Int       @id @default(autoincrement())
   make       String
   makeSlug   String
   model      String
@@ -17,22 +17,11 @@ model Vehicle {
   yearFrom   Int
   yearTo     Int?
   engine     String
+  fitments   Fitment[]
 
   @@unique([makeSlug, modelSlug, generation, engine])
   @@index([makeSlug, modelSlug])
   @@map("vehicle")
-}
-
-model PartNumber {
-  id               Int    @id @default(autoincrement())
-  // string: numbers like "0 986 494 105" contain spaces, dashes and leading zeros
-  number           String
-  numberNormalized String
-  partId           Int
-  part             Part   @relation(fields: [partId], references: [id])
-
-  @@index([numberNormalized])
-  @@map("part_number")
 }
 
 model Part {
@@ -45,9 +34,35 @@ model Part {
   price       Decimal?     @db.Decimal(10, 2)
   categoryId  Int
   category    Category     @relation(fields: [categoryId], references: [id])
+  fitments    Fitment[]
+  specs       Json?
 
-  @@index([categoryId])
+  @@fulltext([name, description])
   @@map("part")
+}
+
+model Fitment {
+  partId Int
+  part   Part @relation(fields: [partId], references: [id])
+
+  vehicleId Int
+  vehicle   Vehicle @relation(fields: [vehicleId], references: [id])
+
+  @@id([partId, vehicleId])
+  @@index([vehicleId, partId])
+  @@map("fitment")
+}
+
+model PartNumber {
+  id               Int    @id @default(autoincrement())
+  // string: numbers like "0 986 494 105" contain spaces, dashes and leading zeros
+  number           String
+  numberNormalized String
+  partId           Int
+  part             Part   @relation(fields: [partId], references: [id])
+
+  @@index([numberNormalized])
+  @@map("part_number")
 }
 
 model Category {
