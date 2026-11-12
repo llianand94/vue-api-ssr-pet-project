@@ -4,10 +4,10 @@ import { CategoryDto } from './dto/category.dto.js';
 
 @Injectable()
 export class CategoriesService {
-  constructor(private readonly prismaService: PrismaService) {}
+  constructor(private readonly prisma: PrismaService) {}
 
   public async findAll(): Promise<CategoryDto[]> {
-    return this.prismaService.category.findMany({
+    return this.prisma.category.findMany({
       orderBy: { id: 'asc' },
       select: { slug: true, name: true },
     });
