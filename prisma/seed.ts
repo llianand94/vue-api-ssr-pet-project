@@ -1,7 +1,7 @@
 import 'dotenv/config';
-import { PrismaClient } from '../generated/prisma/client.js';
 import { PrismaMariaDb } from '@prisma/adapter-mariadb';
 import { normalizeNumber } from '../src/common/normalize-part-number.js';
+import { PrismaClient } from '../src/generated/prisma/client.js';
 
 const adapter = new PrismaMariaDb({
   host: `${process.env.DATABASE_HOST}`,
