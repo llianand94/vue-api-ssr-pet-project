@@ -2,6 +2,7 @@ import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaMariaDb } from '@prisma/adapter-mariadb';
 import { PrismaClient } from '../generated/prisma/client.js';
+import { databaseConfig } from './database-config.js';
 
 @Injectable()
 export class PrismaService
@@ -9,13 +10,9 @@ export class PrismaService
   implements OnModuleInit, OnModuleDestroy
 {
   constructor(configService: ConfigService) {
-    const adapter = new PrismaMariaDb({
-      host: configService.getOrThrow<string>('DATABASE_HOST'),
-      port: Number(configService.getOrThrow<string>('DATABASE_PORT')),
-      user: configService.getOrThrow<string>('DATABASE_USER'),
-      password: configService.getOrThrow<string>('DATABASE_PASSWORD'),
-      database: configService.getOrThrow<string>('DATABASE_NAME'),
-    });
+    const adapter = new PrismaMariaDb(
+      databaseConfig((key) => configService.get<string>(key)),
+    );
     super({ adapter });
   }
 

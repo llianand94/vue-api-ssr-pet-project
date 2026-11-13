@@ -1,15 +1,10 @@
 import 'dotenv/config';
 import { PrismaMariaDb } from '@prisma/adapter-mariadb';
+import { databaseConfig } from '../src/prisma/database-config.js';
 import { normalizeNumber } from '../src/common/normalize-part-number.js';
 import { PrismaClient } from '../src/generated/prisma/client.js';
 
-const adapter = new PrismaMariaDb({
-  host: `${process.env.DATABASE_HOST}`,
-  port: Number(`${process.env.DATABASE_PORT}`),
-  user: `${process.env.DATABASE_USER}`,
-  password: `${process.env.DATABASE_PASSWORD}`,
-  database: `${process.env.DATABASE_NAME}`,
-});
+const adapter = new PrismaMariaDb(databaseConfig((key) => process.env[key]));
 const prisma = new PrismaClient({ adapter });
 
 // the single source of truth for categories: rows to insert and the slug -> id map
