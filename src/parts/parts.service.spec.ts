@@ -1,0 +1,218 @@
+import { Test, TestingModule } from '@nestjs/testing';
+import { PartsService, reshape } from './parts.service.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { Prisma } from '../generated/prisma/client.js';
+
+// a row as Prisma returns it with include: { category, partNumbers }
+function row(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 1,
+    slug: 'brake-pads-bosch',
+    name: 'Front brake pads',
+    brand: 'Bosch',
+    description: 'Front brake pad set',
+    price: new Prisma.Decimal('49.90'),
+    categoryId: 1,
+    specs: null,
+    category: { id: 1, slug: 'brakes', name: 'Brakes' },
+    partNumbers: [
+      { id: 1, number: '0 986 494 105', numberNormalized: '0986494105', partId: 1 },
+    ],
+    ...overrides,
+  } as never;
+}
+
+describe('reshape', () => {
+  it('maps a database row to the API shape', () => {
+    expect(reshape(row())).toEqual({
+      id: 1,
+      slug: 'brake-pads-bosch',
+      name: 'Front brake pads',
+      brand: 'Bosch',
+      description: 'Front brake pad set',
+      partNumber: '0 986 494 105',
+      price: 49.9,
+      categorySlug: 'brakes',
+    });
+  });
+
+  it('turns a Decimal price into a number', () => {
+    expect(typeof reshape(row()).price).toBe('number');
+  });
+
+  it('keeps a missing price as null (price on request)', () => {
+    expect(reshape(row({ price: null })).price).toBeNull();
+  });
+
+  it('uses an empty string when the part has no numbers', () => {
+    expect(reshape(row({ partNumbers: [] })).partNumber).toBe('');
+  });
+
+  it('does not leak extra columns', () => {
+    const result = reshape(row());
+    expect(result).not.toHaveProperty('categoryId');
+    expect(result).not.toHaveProperty('specs');
+    expect(result).not.toHaveProperty('category');
+    expect(result).not.toHaveProperty('partNumbers');
+  });
+});
+
+describe('PartsService.getParts', () => {
+  let service: PartsService;
+  const findMany = vi.fn();
+  const count = vi.fn();
+  const $transaction = vi.fn();
+
+  beforeEach(async () => {
+    findMany.mockReset();
+    count.mockReset();
+    $transaction.mockReset();
+    // the queries are already built when $transaction is called,
+    // so it is enough to hand back their results
+    $transaction.mockResolvedValue([[row()], 17]);
+
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        PartsService,
+        {
+          provide: PrismaService,
+          useValue: { part: { findMany, count }, $transaction },
+        },
+      ],
+    }).compile();
+
+    service = module.get<PartsService>(PartsService);
+  });
+
+  it('returns a page: items, total, page and pageSize', async () => {
+    const result = await service.getParts({});
+
+    expect(result).toEqual({
+      items: [expect.objectContaining({ slug: 'brake-pads-bosch', categorySlug: 'brakes' })],
+      total: 17,
+      page: 1,
+      pageSize: 2,
+    });
+  });
+
+  describe('pagination', () => {
+    it('takes the first page of the default size when no params are given', async () => {
+      await service.getParts({});
+
+      expect(findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ skip: 0, take: 2, orderBy: { id: 'asc' } }),
+      );
+    });
+
+    it('skips earlier pages (query values arrive as strings)', async () => {
+      const result = await service.getParts({ page: '3', limit: '6' });
+
+      expect(findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ skip: 12, take: 6 }),
+      );
+      expect(result.page).toBe(3);
+      expect(result.pageSize).toBe(6);
+    });
+
+    it.each(['0', '-1', 'abc', '1.5', ''])('falls back to page 1 for page=%j', async (page) => {
+      const result = await service.getParts({ page });
+
+      expect(result.page).toBe(1);
+      expect(findMany).toHaveBeenCalledWith(expect.objectContaining({ skip: 0 }));
+    });
+
+    it('does not trust the client page size', async () => {
+      const result = await service.getParts({ limit: '100000' });
+
+      expect(result.pageSize).toBe(2);
+      expect(findMany).toHaveBeenCalledWith(expect.objectContaining({ take: 2 }));
+    });
+  });
+
+  describe('filters', () => {
+    it('has no conditions when no filters are given', async () => {
+      await service.getParts({});
+
+      expect(findMany).toHaveBeenCalledWith(expect.objectContaining({ where: {} }));
+    });
+
+    it('filters by category slug', async () => {
+      await service.getParts({ category: 'brakes' });
+
+      expect(findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { category: { slug: 'brakes' } } }),
+      );
+    });
+
+    it('filters by make only', async () => {
+      await service.getParts({ make: 'bmw' });
+
+      expect(findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { fitments: { some: { vehicle: { makeSlug: 'bmw' } } } },
+        }),
+      );
+    });
+
+    it('filters by make and model', async () => {
+      await service.getParts({ make: 'bmw', model: 'x5' });
+
+      expect(findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            fitments: { some: { vehicle: { makeSlug: 'bmw', modelSlug: 'x5' } } },
+          },
+        }),
+      );
+    });
+
+    it('filters by vehicle id as a number', async () => {
+      await service.getParts({ vehicleId: '6' });
+
+      expect(findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { fitments: { some: { vehicle: { id: 6 } } } },
+        }),
+      );
+    });
+
+    it('combines category and vehicle filters', async () => {
+      await service.getParts({ category: 'brakes', make: 'bmw' });
+
+      expect(findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            category: { slug: 'brakes' },
+            fitments: { some: { vehicle: { makeSlug: 'bmw' } } },
+          },
+        }),
+      );
+    });
+
+    it('counts with the same conditions, so total matches the filtered list', async () => {
+      await service.getParts({ category: 'brakes', make: 'bmw' });
+
+      const where = findMany.mock.calls[0]![0].where;
+      expect(count).toHaveBeenCalledWith({ where });
+    });
+
+    it.each(['0', '-1', 'abc', '1.5', ''])('ignores an unusable vehicle id instead of querying with NaN', async (id) => {
+      await service.getParts({ vehicleId: id });
+
+      expect(findMany).toHaveBeenCalledWith(expect.objectContaining({ where: {} }));
+    });
+  });
+
+  it('loads the category and only the first part number', async () => {
+    await service.getParts({});
+
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        include: {
+          category: true,
+          partNumbers: { take: 1, orderBy: { id: 'asc' } },
+        },
+      }),
+    );
+  });
+});
