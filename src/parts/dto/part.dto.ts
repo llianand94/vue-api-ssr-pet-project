@@ -6,5 +6,5 @@ export interface PartDto {
   description: string;
   partNumber: string; // first part's Id
   price: number | null;
-  categorySlug: string; // cetegory ref 
+  categorySlug: string; // cetegory ref
 }

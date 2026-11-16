@@ -1,5 +1,5 @@
-import { PAGE_SIZES } from "../config/index.js";
-import { PartDto } from "./part.dto.js";
+import { PAGE_SIZES } from '../config/index.js';
+import { PartDto } from './part.dto.js';
 
 export type PageSize = (typeof PAGE_SIZES)[number];
 
