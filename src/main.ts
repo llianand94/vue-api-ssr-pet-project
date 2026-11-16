@@ -1,22 +1,13 @@
 import { NestFactory } from '@nestjs/core';
-import { ValidationPipe } from '@nestjs/common';
-import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { ConfigService } from '@nestjs/config';
 import { AppModule } from './app.module.js';
+import { configureApp } from './app.setup.js';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
-  // whitelist: unknown query params are dropped before they reach the services;
-  // a value that breaks a DTO rule gets a 400 with the reason
-  app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
+  configureApp(app);
 
-  const config = new DocumentBuilder()
-    .setTitle('parts-api')
-    .setDescription('Auto parts catalog: search by part number and by text')
-    .setVersion('1.0')
-    .build();
-  // UI at /docs, the raw OpenAPI document at /docs-json
-  SwaggerModule.setup('docs', app, SwaggerModule.createDocument(app, config));
-
-  await app.listen(process.env.PORT ?? 3000);
+  const config = app.get(ConfigService);
+  await app.listen(Number(config.get('PORT', 3000)));
 }
 await bootstrap();
