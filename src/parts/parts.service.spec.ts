@@ -70,6 +70,7 @@ describe('PartsService', () => {
 
   const findMany = vi.fn();
   const findUnique = vi.fn();
+
   const count = vi.fn();
   const $transaction = vi.fn();
 
@@ -270,6 +271,191 @@ describe('PartsService', () => {
           },
         }),
       );
+    });
+  });
+  describe('searchParts', () => {
+    // the OR block that every non-empty search must produce
+    const orFor = (nq: string, name: string) => [
+      { partNumbers: { some: { numberNormalized: { startsWith: nq } } } },
+      { name: { contains: name } },
+    ];
+
+    describe('nothing to search for', () => {
+      it.each([
+        ['an empty q', { q: '' }],
+        ['a missing q', {}],
+        ['blank q', { q: '   ' }],
+        ['only separators', { q: ' - / . ' }],
+      ])('returns an empty page without querying for %s', async (_, query) => {
+        const result = await service.searchParts(query);
+
+        expect(result).toEqual({ items: [], total: 0, page: 1, pageSize: 2 });
+        expect(findMany).not.toHaveBeenCalled();
+        expect(count).not.toHaveBeenCalled();
+      });
+
+      it('keeps the requested page and size in the empty page', async () => {
+        const result = await service.searchParts({
+          q: '',
+          page: '3',
+          limit: '6',
+        });
+
+        expect(result).toEqual({ items: [], total: 0, page: 3, pageSize: 6 });
+      });
+    });
+
+    describe('matching', () => {
+      it('looks for a part number prefix OR a name', async () => {
+        await service.searchParts({ q: 'oil' });
+
+        expect(findMany).toHaveBeenCalledWith(
+          expect.objectContaining({ where: { OR: orFor('OIL', 'oil') } }),
+        );
+      });
+
+      it('normalizes the number part only: separators and case are dropped', async () => {
+        await service.searchParts({ q: 'w 712/95' });
+
+        expect(findMany).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: { OR: orFor('W71295', 'w 712/95') },
+          }),
+        );
+      });
+
+      it('keeps spaces in the name search, so a phrase can match', async () => {
+        await service.searchParts({ q: '  front brake ' });
+
+        expect(findMany).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: { OR: orFor('FRONTBRAKE', 'front brake') },
+          }),
+        );
+      });
+    });
+
+    describe('filters', () => {
+      it('puts the vehicle condition next to OR, so both must hold', async () => {
+        await service.searchParts({ q: 'oil', make: 'bmw', model: 'x5' });
+
+        expect(findMany).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: {
+              fitments: {
+                some: { vehicle: { makeSlug: 'bmw', modelSlug: 'x5' } },
+              },
+              OR: orFor('OIL', 'oil'),
+            },
+          }),
+        );
+      });
+
+      it('filters by vehicle id as a number', async () => {
+        await service.searchParts({ q: 'oil', vehicleId: '6' });
+
+        expect(findMany).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: {
+              fitments: { some: { vehicle: { id: 6 } } },
+              OR: orFor('OIL', 'oil'),
+            },
+          }),
+        );
+      });
+
+      it('filters by category', async () => {
+        await service.searchParts({ q: 'oil', category: 'filters' });
+
+        expect(findMany).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: {
+              category: { slug: 'filters' },
+              OR: orFor('OIL', 'oil'),
+            },
+          }),
+        );
+      });
+
+      it('ignores an unusable vehicle id', async () => {
+        await service.searchParts({ q: 'oil', vehicleId: 'abc' });
+
+        expect(findMany).toHaveBeenCalledWith(
+          expect.objectContaining({ where: { OR: orFor('OIL', 'oil') } }),
+        );
+      });
+
+      it('counts with the same conditions, so total matches the found list', async () => {
+        await service.searchParts({
+          q: 'oil',
+          category: 'filters',
+          make: 'bmw',
+        });
+
+        const where = findMany.mock.calls[0]![0].where;
+        expect(count).toHaveBeenCalledWith({ where });
+      });
+    });
+
+    describe('paging and result', () => {
+      it('uses the first page of the default size by default', async () => {
+        await service.searchParts({ q: 'oil' });
+
+        expect(findMany).toHaveBeenCalledWith(
+          expect.objectContaining({
+            skip: 0,
+            take: 2,
+            orderBy: { id: 'asc' },
+          }),
+        );
+      });
+
+      it('skips earlier pages (query values arrive as strings)', async () => {
+        const result = await service.searchParts({
+          q: 'oil',
+          page: '2',
+          limit: '6',
+        });
+
+        expect(findMany).toHaveBeenCalledWith(
+          expect.objectContaining({ skip: 6, take: 6 }),
+        );
+        expect(result.page).toBe(2);
+        expect(result.pageSize).toBe(6);
+      });
+
+      it('does not trust the client page size', async () => {
+        const result = await service.searchParts({ q: 'oil', limit: '100000' });
+
+        expect(result.pageSize).toBe(2);
+        expect(findMany).toHaveBeenCalledWith(
+          expect.objectContaining({ take: 2 }),
+        );
+      });
+
+      it('returns items in the API shape together with the total', async () => {
+        const result = await service.searchParts({ q: 'brake' });
+
+        expect(result).toEqual({
+          items: [expectedPart],
+          total: 17,
+          page: 1,
+          pageSize: 2,
+        });
+      });
+
+      it('loads the category and only the first part number', async () => {
+        await service.searchParts({ q: 'oil' });
+
+        expect(findMany).toHaveBeenCalledWith(
+          expect.objectContaining({
+            include: {
+              category: true,
+              partNumbers: { take: 1, orderBy: { id: 'asc' } },
+            },
+          }),
+        );
+      });
     });
   });
 });
