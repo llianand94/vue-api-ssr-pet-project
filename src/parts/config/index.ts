@@ -1,4 +1,4 @@
-import { PageSize } from '../dto/parts-page.dto.js';
+import type { PageSize } from '../dto/parts-page.dto.js';
 
 export const PAGE_SIZES = [2, 6, 12, 24] as const;
 

@@ -1,4 +1,9 @@
+import { ApiProperty } from '@nestjs/swagger';
+
 export class CategoryDto {
-  slug: string;
-  name: string;
+  @ApiProperty({ example: 'brakes' })
+  slug!: string;
+
+  @ApiProperty({ example: 'Brakes' })
+  name!: string;
 }

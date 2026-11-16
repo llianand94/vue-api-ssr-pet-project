@@ -27,7 +27,7 @@ describe('PartsController', () => {
     expect(getParts).toHaveBeenCalledWith(query);
   });
   it('returns the part found by slug', async () => {
-    const part = { id: 1, slug: 'brake-pads-bosch', /* ... */ };
+    const part = { id: 1, slug: 'brake-pads-bosch' /* ... */ };
     const slug = 'brake-pads-bosch';
     getPart.mockResolvedValue(part);
 
