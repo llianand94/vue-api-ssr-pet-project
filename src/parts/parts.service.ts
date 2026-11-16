@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { PartsQueryDto } from './dto/parts-query.dto.js';
 import { normalizeLimit } from './config/index.js';
@@ -24,7 +24,7 @@ export function reshape(p: PartRow): PartDto {
     partNumber: partNumbers[0]?.number ?? '',
     price: price === null ? price : Number(price),
     categorySlug: p.category.slug,
-  } as PartDto;
+  };
 }
 
 @Injectable()
@@ -40,15 +40,14 @@ export class PartsService {
     vehicleId,
   }: PartsQueryDto): Promise<PartsPageDto> {
     const pageNum = Number(pageArg);
-    const page =
-      pageNum && Number.isInteger(pageNum) && Number(pageNum) > 0 ? pageNum : 1;
+    const page = Number.isInteger(pageNum) && pageNum > 0 ? pageNum : 1;
     const pageSize = normalizeLimit(limit);
 
     const id = Number(vehicleId);
     const vehicle = {
       ...(make && { makeSlug: make }),
       ...(model && { modelSlug: model }),
-      ...(id && Number.isInteger(id) && id > 0 && { id }), // ?? need to convert and check vehicleId into string / check for garbage
+      ...(Number.isInteger(id) && id > 0 && { id }),
     };
     const where = {
       ...(category && { category: { slug: category } }),
@@ -59,10 +58,7 @@ export class PartsService {
 
     const [parts, total] = await this.prisma.$transaction([
       this.prisma.part.findMany({
-        include: {
-          category: true,
-          partNumbers: { take: 1, orderBy: { id: 'asc' } },
-        },
+        include: partInclude,
         take: pageSize,
         skip: (page - 1) * pageSize,
         where,
@@ -72,5 +68,14 @@ export class PartsService {
     ]);
 
     return { items: parts.map(reshape), total, page, pageSize };
+  }
+
+  async getPart(slug: string): Promise<PartDto> {
+    const part = await this.prisma.part.findUnique({
+      where: { slug },
+      include: partInclude,
+    });
+    if (!part) throw new NotFoundException('Part not found');
+    return reshape(part);
   }
 }
