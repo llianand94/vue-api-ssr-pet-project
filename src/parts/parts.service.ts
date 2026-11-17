@@ -128,4 +128,12 @@ export class PartsService {
 
     return { items: parts.map(reshape), total, page, pageSize };
   }
+
+  async getSlugs(): Promise<string[]> {
+    const slugs = await this.prisma.part.findMany({
+      select: { slug: true },
+      orderBy: { id: 'asc' },
+    });
+    return slugs.map((p) => p.slug);
+  }
 }

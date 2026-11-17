@@ -6,13 +6,17 @@ describe('PartsController', () => {
   let controller: PartsController;
   const getParts = vi.fn();
   const getPart = vi.fn();
+  const getSlugs = vi.fn();
   beforeEach(async () => {
     getParts.mockReset();
     getPart.mockReset();
+    getSlugs.mockReset();
 
     const module: TestingModule = await Test.createTestingModule({
       controllers: [PartsController],
-      providers: [{ provide: PartsService, useValue: { getParts, getPart } }],
+      providers: [
+        { provide: PartsService, useValue: { getParts, getPart, getSlugs } },
+      ],
     }).compile();
 
     controller = module.get<PartsController>(PartsController);
@@ -33,5 +37,12 @@ describe('PartsController', () => {
 
     await expect(controller.getPart(slug)).resolves.toBe(part);
     expect(getPart).toHaveBeenCalledWith(slug);
+  });
+  it('returns the list of slugs', async () => {
+    const slugs = ['a', 'b'];
+    getSlugs.mockResolvedValue(slugs);
+
+    await expect(controller.getSlugs()).resolves.toBe(slugs);
+    expect(getSlugs).toHaveBeenCalledWith();
   });
 });

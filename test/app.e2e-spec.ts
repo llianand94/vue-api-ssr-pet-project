@@ -13,13 +13,14 @@ const ORIGIN = 'http://localhost:5173';
 describe('API (e2e)', () => {
   let app: INestApplication<App>;
   const findMany = vi.fn();
+  const findPartSlugs = vi.fn();
 
   beforeAll(async () => {
     process.env.CORS_ORIGINS = ORIGIN;
 
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(PrismaService)
-      .useValue({ category: { findMany } })
+      .useValue({ category: { findMany }, part: { findMany: findPartSlugs } })
       .compile();
 
     app = moduleRef.createNestApplication();
@@ -34,6 +35,8 @@ describe('API (e2e)', () => {
   beforeEach(() => {
     findMany.mockReset();
     findMany.mockResolvedValue([{ slug: 'brakes', name: 'Brakes' }]);
+    findPartSlugs.mockReset();
+    findPartSlugs.mockResolvedValue([{ slug: 'a' }, { slug: 'b' }]);
   });
 
   it('serves routes under /api', async () => {
@@ -58,6 +61,15 @@ describe('API (e2e)', () => {
 
     expect(allowed.headers['access-control-allow-origin']).toBe(ORIGIN);
     expect(other.headers['access-control-allow-origin']).toBeUndefined();
+  });
+
+  // 'slugs' must be declared before ':slug', otherwise it is taken for a slug
+  it('serves /api/parts/slugs as a list of strings', async () => {
+    const res = await request(app.getHttpServer())
+      .get('/api/parts/slugs')
+      .expect(200);
+
+    expect(res.body).toEqual(['a', 'b']);
   });
 
   it('rejects a repeated query param with 400', async () => {

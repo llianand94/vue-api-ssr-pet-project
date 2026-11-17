@@ -27,7 +27,6 @@ export class PartsController {
     return this.partsService.getParts(query);
   }
 
-  // declared before ':slug', otherwise "search" would be taken for a slug
   @Get('search')
   @ApiOperation({
     summary: 'Search parts',
@@ -39,6 +38,13 @@ export class PartsController {
     @Query() query: SearchPartsQueryDto,
   ): Promise<PartsPageDto> {
     return this.partsService.searchParts(query);
+  }
+
+  @Get('slugs')
+  @ApiOperation({ summary: 'All part slugs, for the sitemap' })
+  @ApiOkResponse({ type: [String] })
+  async getSlugs() {
+    return this.partsService.getSlugs();
   }
 
   @Get(':slug')

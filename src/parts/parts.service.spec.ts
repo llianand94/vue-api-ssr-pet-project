@@ -458,4 +458,17 @@ describe('PartsService', () => {
       });
     });
   });
+
+  describe('getSlugs', () => {
+    it('returns slugs', async () => {
+      findMany.mockResolvedValue([{ slug: 'a' }, { slug: 'b' }]);
+
+      const result = await service.getSlugs();
+      expect(findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ select: { slug: true } }),
+      );
+
+      expect(result).toEqual(['a', 'b']);
+    });
+  });
 });
