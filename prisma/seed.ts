@@ -3,6 +3,7 @@ import { PrismaMariaDb } from '@prisma/adapter-mariadb';
 import { databaseConfig } from '../src/prisma/database-config.js';
 import { normalizeNumber } from '../src/common/normalize-part-number.js';
 import { PrismaClient } from '../src/generated/prisma/client.js';
+import argon2 from "argon2";
 
 const adapter = new PrismaMariaDb(databaseConfig((key) => process.env[key]));
 const prisma = new PrismaClient({ adapter });
@@ -121,6 +122,11 @@ const MOCK_PARTS: Part[] = [
 
 const ALL_PARTS: Part[] = [...MOCK_PARTS, ...GENERATED];
 
+const users = [                                                                 
+  { email: "admin@example.com", password: "12345", role: "ADMIN" as const },
+  { email: "user@example.com", password: "12345", role: "USER" as const },
+];
+
 async function main () {
   // 1 clear the tables in reverse order of dependencies (children first),
   // so the seed can be run again without duplicates
@@ -164,6 +170,18 @@ async function main () {
   );
   const fitment = await prisma.fitment.createMany({ data: fitmentRows });
   console.log(`fitment: ${fitment.count}`);
+
+
+  for (const { email, password, role } of users) {
+    const passwordHash = await argon2.hash(password);
+    await prisma.user.upsert({
+      where: { email },
+      update: {},
+      create: { email, passwordHash, role },
+    });
+  }
+  const usersRows = await prisma.user.count({});
+  console.log(`users: ${usersRows}`);
 }
 
 main()
