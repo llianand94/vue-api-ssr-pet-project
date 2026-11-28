@@ -5,6 +5,7 @@ import { ConfigModule } from '@nestjs/config';
 import { CategoriesModule } from './categories/categories.module.js';
 import { VehiclesModule } from './vehicles/vehicles.module.js';
 import { PartsModule } from './parts/parts.module.js';
+import { AuthModule } from './auth/auth.module.js';
 
 @Module({
   imports: [
@@ -13,6 +14,7 @@ import { PartsModule } from './parts/parts.module.js';
     CategoriesModule,
     VehiclesModule,
     PartsModule,
+    AuthModule,
   ],
   controllers: [],
   providers: [],

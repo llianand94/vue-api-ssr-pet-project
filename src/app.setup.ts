@@ -1,6 +1,7 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import cookieParser from 'cookie-parser';
 
 // Everything that main.ts configures, in one place, so the e2e test
 // runs exactly the same setup as the real app.
@@ -17,7 +18,8 @@ export function configureApp(app: INestApplication): void {
     .split(',')
     .map((origin) => origin.trim())
     .filter(Boolean);
-  app.enableCors({ origin: origins, methods: ['GET'] });
+  app.enableCors({ origin: origins, methods: ['GET', 'POST'], credentials: true });
+  app.use(cookieParser());
 
   const document = SwaggerModule.createDocument(
     app,
