@@ -27,6 +27,7 @@ export function configureApp(app: INestApplication): void {
       .setTitle('parts-api')
       .setDescription('Auto parts catalog: search by part number and by text')
       .setVersion('1.0')
+      .addCookieAuth('access_token')
       .build(),
   );
   // UI at /docs, the raw OpenAPI document at /docs-json (outside the prefix)

@@ -9,6 +9,7 @@ import { ACCESS_TTL_SECONDS } from './auth.constants.js';
   imports: [
     JwtModule.registerAsync({
       inject: [ConfigService],
+      global: true,
       useFactory: (config: ConfigService) => ({
         secret: config.getOrThrow('JWT_SECRET'),
         signOptions: { expiresIn: ACCESS_TTL_SECONDS },

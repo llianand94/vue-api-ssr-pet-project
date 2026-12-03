@@ -28,6 +28,21 @@ function row(overrides: Record<string, unknown> = {}) {
   } as never;
 }
 
+// a vehicle row as Prisma returns it
+function vehicle(id: number) {
+  return {
+    id,
+    make: 'BMW',
+    makeSlug: 'bmw',
+    model: 'X5',
+    modelSlug: 'x5',
+    generation: 'G05',
+    yearFrom: 2018,
+    yearTo: null,
+    engine: 'xDrive30d',
+  };
+}
+
 const expectedPart = {
   id: 1,
   slug: 'brake-pads-bosch',
@@ -110,6 +125,53 @@ describe('PartsService', () => {
     it('throws NotFoundException when there is no such part', async () => {
       findUnique.mockResolvedValue(null);
       await expect(service.getPart('none')).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('getPartForAdmin', () => {
+    it('returns the whole part with plain numbers and vehicle ids', async () => {
+      findUnique.mockResolvedValue(
+        row({
+          partNumbers: [
+            {
+              id: 1,
+              number: '0 986 494 105',
+              numberNormalized: 'X',
+              partId: 1,
+            },
+            { id: 2, number: '1302-7541', numberNormalized: 'Y', partId: 1 },
+          ],
+          fitments: [{ vehicle: vehicle(3) }, { vehicle: vehicle(5) }],
+          specs: { width: '142 mm' },
+        }),
+      );
+
+      await expect(service.getPartForAdmin(1)).resolves.toEqual({
+        id: 1,
+        slug: 'brake-pads-bosch',
+        name: 'Front brake pads',
+        brand: 'Bosch',
+        description: 'Front brake pad set',
+        price: 49.9,
+        categoryId: 1,
+        specs: { width: '142 mm' },
+        partNumbers: ['0 986 494 105', '1302-7541'],
+        vehicles: [vehicle(3), vehicle(5)],
+      });
+    });
+
+    it('keeps a missing price as null', async () => {
+      findUnique.mockResolvedValue(row({ price: null, fitments: [] }));
+      const part = await service.getPartForAdmin(1);
+      expect(part.price).toBeNull();
+      expect(part.vehicles).toEqual([]);
+    });
+
+    it('throws NotFoundException when there is no such part', async () => {
+      findUnique.mockResolvedValue(null);
+      await expect(service.getPartForAdmin(99)).rejects.toThrow(
+        NotFoundException,
+      );
     });
   });
 

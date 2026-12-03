@@ -5,6 +5,7 @@ import { App } from 'supertest/types.js';
 import { AppModule } from './../src/app.module.js';
 import { configureApp } from './../src/app.setup.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
+import argon2 from 'argon2';
 
 const ORIGIN = 'http://localhost:5173';
 
@@ -14,13 +15,45 @@ describe('API (e2e)', () => {
   let app: INestApplication<App>;
   const findMany = vi.fn();
   const findPartSlugs = vi.fn();
+  const findPart = vi.fn();
+  const findUser = vi.fn();
+
+  const password = 'secret-pass';
+  const users = {
+    admin: { id: 1, email: 'admin@test.dev', role: 'ADMIN' },
+    user: { id: 2, email: 'user@test.dev', role: 'USER' },
+  };
+
+  // logs in through the real endpoint and returns the Set-Cookie header
+  async function login(email: string): Promise<string[]> {
+    const res = await request(app.getHttpServer())
+      .post('/api/auth/login')
+      .send({ email, password })
+      .expect(200);
+    return res.headers['set-cookie'] as unknown as string[];
+  }
 
   beforeAll(async () => {
     process.env.CORS_ORIGINS = ORIGIN;
+    process.env.JWT_SECRET = 'e2e-secret';
+    const passwordHash = await argon2.hash(password);
+    // login finds the user by email, the guard by id
+    findUser.mockImplementation(
+      async ({ where }: { where: { email?: string; id?: number } }) => {
+        const found = Object.values(users).find(
+          (u) => u.email === where.email || u.id === where.id,
+        );
+        return found && { ...found, passwordHash };
+      },
+    );
 
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(PrismaService)
-      .useValue({ category: { findMany }, part: { findMany: findPartSlugs } })
+      .useValue({
+        category: { findMany },
+        part: { findMany: findPartSlugs, findUnique: findPart },
+        user: { findUnique: findUser },
+      })
       .compile();
 
     app = moduleRef.createNestApplication();
@@ -86,5 +119,71 @@ describe('API (e2e)', () => {
     const paths = Object.keys(res.body.paths);
     expect(paths.length).toBeGreaterThan(0);
     expect(paths.every((path) => path.startsWith('/api/'))).toBe(true);
+  });
+
+  describe('admin part', () => {
+    const part = {
+      id: 1,
+      slug: 'a',
+      name: 'A',
+      brand: 'B',
+      description: 'D',
+      price: null,
+      categoryId: 1,
+      specs: null,
+      partNumbers: [{ number: '1 2' }],
+      fitments: [{ vehicle: { id: 3, make: 'BMW' } }],
+    };
+
+    beforeEach(() => findPart.mockResolvedValue(part));
+
+    it('answers 401 without a cookie', async () => {
+      await request(app.getHttpServer()).get('/api/admin/parts/1').expect(401);
+    });
+
+    it('answers 403 to a plain user', async () => {
+      const cookie = await login(users.user.email);
+      await request(app.getHttpServer())
+        .get('/api/admin/parts/1')
+        .set('Cookie', cookie)
+        .expect(403);
+    });
+
+    it('gives an admin the whole part', async () => {
+      const cookie = await login(users.admin.email);
+      const res = await request(app.getHttpServer())
+        .get('/api/admin/parts/1')
+        .set('Cookie', cookie)
+        .expect(200);
+
+      expect(res.body).toMatchObject({
+        id: 1,
+        partNumbers: ['1 2'],
+        vehicles: [{ id: 3, make: 'BMW' }],
+      });
+    });
+
+    it('answers 404 for a missing part and 400 for a bad id', async () => {
+      const cookie = await login(users.admin.email);
+      findPart.mockResolvedValue(null);
+      await request(app.getHttpServer())
+        .get('/api/admin/parts/99')
+        .set('Cookie', cookie)
+        .expect(404);
+      await request(app.getHttpServer())
+        .get('/api/admin/parts/abc')
+        .set('Cookie', cookie)
+        .expect(400);
+    });
+  });
+
+  it('does not put the token in the login body and sets an httpOnly cookie', async () => {
+    const res = await request(app.getHttpServer())
+      .post('/api/auth/login')
+      .send({ email: users.admin.email, password })
+      .expect(200);
+
+    expect(res.body).toEqual(users.admin);
+    expect(res.headers['set-cookie'][0]).toMatch(/access_token=.*HttpOnly/);
   });
 });

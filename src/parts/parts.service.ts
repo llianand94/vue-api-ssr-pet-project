@@ -7,6 +7,7 @@ import { Prisma } from '../generated/prisma/client.js';
 import { PartsPageDto } from './dto/parts-page.dto.js';
 import { SearchPartsQueryDto } from './dto/search-parts-query.dto.js';
 import { normalizeNumber } from '../common/normalize-part-number.js';
+import { AdminPartDto } from './dto/admin-part.dto.js';
 
 const partInclude = {
   category: true,
@@ -87,6 +88,33 @@ export class PartsService {
     });
     if (!part) throw new NotFoundException('Part not found');
     return reshape(part);
+  }
+
+  async getPartForAdmin(id: number): Promise<AdminPartDto> {
+    const row = await this.prisma.part.findUnique({
+      where: { id },
+      include: {
+        partNumbers: { orderBy: { id: 'asc' } },
+        fitments: {
+          select: { vehicle: true },
+          orderBy: { vehicleId: 'asc' },
+        },
+      },
+    });
+    if (!row) throw new NotFoundException('Part not found');
+
+    return {
+      id: row.id,
+      slug: row.slug,
+      name: row.name,
+      brand: row.brand,
+      description: row.description,
+      price: row.price === null ? null : Number(row.price),
+      categoryId: row.categoryId,
+      specs: (row.specs as Record<string, unknown> | null) ?? null,
+      partNumbers: row.partNumbers.map((n) => n.number),
+      vehicles: row.fitments.map((f) => f.vehicle),
+    };
   }
 
   async searchParts({
