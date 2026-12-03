@@ -21,22 +21,22 @@ describe('CategoriesService', () => {
 
   it('returns categories from the database', async () => {
     const rows = [
-      { slug: 'brakes', name: 'Brakes' },
-      { slug: 'filters', name: 'Filters' },
+      { id: 1, slug: 'brakes', name: 'Brakes' },
+      { id: 2, slug: 'filters', name: 'Filters' },
     ];
     findMany.mockResolvedValue(rows);
 
     await expect(service.findAll()).resolves.toEqual(rows);
   });
 
-  it('selects only slug and name, ordered by id', async () => {
+  it('selects id, slug and name, ordered by id', async () => {
     findMany.mockResolvedValue([]);
 
     await service.findAll();
 
     expect(findMany).toHaveBeenCalledWith({
       orderBy: { id: 'asc' },
-      select: { slug: true, name: true },
+      select: { id: true, slug: true, name: true },
     });
   });
 });

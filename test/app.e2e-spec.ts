@@ -72,7 +72,7 @@ describe('API (e2e)', () => {
 
   beforeEach(() => {
     findMany.mockReset();
-    findMany.mockResolvedValue([{ slug: 'brakes', name: 'Brakes' }]);
+    findMany.mockResolvedValue([{ id: 1, slug: 'brakes', name: 'Brakes' }]);
     findPartSlugs.mockReset();
     findPartSlugs.mockResolvedValue([{ slug: 'a' }, { slug: 'b' }]);
   });
@@ -82,7 +82,7 @@ describe('API (e2e)', () => {
       .get('/api/categories')
       .expect(200);
 
-    expect(res.body).toEqual([{ slug: 'brakes', name: 'Brakes' }]);
+    expect(res.body).toEqual([{ id: 1, slug: 'brakes', name: 'Brakes' }]);
   });
 
   it('does not serve routes without the prefix', async () => {

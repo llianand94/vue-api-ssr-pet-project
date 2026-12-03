@@ -9,7 +9,7 @@ export class CategoriesService {
   public async findAll(): Promise<CategoryDto[]> {
     return this.prisma.category.findMany({
       orderBy: { id: 'asc' },
-      select: { slug: true, name: true },
+      select: { id: true, slug: true, name: true },
     });
   }
 }
