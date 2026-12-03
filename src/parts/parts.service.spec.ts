@@ -85,6 +85,7 @@ describe('PartsService', () => {
 
   const findMany = vi.fn();
   const findUnique = vi.fn();
+  const update = vi.fn();
 
   const count = vi.fn();
   const $transaction = vi.fn();
@@ -94,6 +95,7 @@ describe('PartsService', () => {
     findMany.mockReset();
     findUnique.mockReset();
     count.mockReset();
+    update.mockReset();
     $transaction.mockReset();
     // default state for getParts
     $transaction.mockResolvedValue([[row()], 17]);
@@ -103,7 +105,10 @@ describe('PartsService', () => {
         PartsService,
         {
           provide: PrismaService,
-          useValue: { part: { findMany, findUnique, count }, $transaction },
+          useValue: {
+            part: { findMany, findUnique, count, update },
+            $transaction,
+          },
         },
       ],
     }).compile();
@@ -172,6 +177,92 @@ describe('PartsService', () => {
       await expect(service.getPartForAdmin(99)).rejects.toThrow(
         NotFoundException,
       );
+    });
+  });
+
+  describe('updatePartForAdmin', () => {
+    // a row as update() returns it with the admin select
+    const updated = (overrides: Record<string, unknown> = {}) => ({
+      id: 1,
+      slug: 'brake-pads-bosch',
+      name: 'Front brake pads',
+      brand: 'Bosch',
+      description: 'Front brake pad set',
+      price: new Prisma.Decimal('49.90'),
+      categoryId: 1,
+      specs: { width: '142 mm' },
+      partNumbers: [{ number: '0 986 494 105' }, { number: '1302-7541' }],
+      fitments: [{ vehicle: vehicle(3) }, { vehicle: vehicle(5) }],
+      ...overrides,
+    });
+
+    it('replaces the fitments with the given vehicleIds', async () => {
+      update.mockResolvedValue(updated());
+      const dto = { name: 'New name', price: null, vehicleIds: [1, 2] };
+
+      await service.updatePartForAdmin(1, dto);
+
+      expect(update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 1 },
+          data: {
+            name: 'New name',
+            price: null,
+            fitments: {
+              deleteMany: { vehicleId: { notIn: [1, 2] } },
+              createMany: {
+                data: [{ vehicleId: 1 }, { vehicleId: 2 }],
+                skipDuplicates: true,
+              },
+            },
+          },
+        }),
+      );
+    });
+
+    it('clears the fitments when vehicleIds is an empty list', async () => {
+      update.mockResolvedValue(updated({ fitments: [] }));
+
+      await service.updatePartForAdmin(1, { vehicleIds: [] });
+
+      expect(update.mock.calls[0][0].data.fitments).toEqual({
+        deleteMany: { vehicleId: { notIn: [] } },
+        createMany: { data: [], skipDuplicates: true },
+      });
+    });
+
+    it('leaves the fitments alone when vehicleIds is not sent', async () => {
+      update.mockResolvedValue(updated());
+
+      await service.updatePartForAdmin(1, { name: 'New name', price: null });
+
+      expect(update.mock.calls[0][0].data).not.toHaveProperty('fitments');
+    });
+
+    it('returns the part in the admin shape', async () => {
+      update.mockResolvedValue(updated());
+
+      await expect(service.updatePartForAdmin(1, {})).resolves.toEqual({
+        id: 1,
+        slug: 'brake-pads-bosch',
+        name: 'Front brake pads',
+        brand: 'Bosch',
+        description: 'Front brake pad set',
+        price: 49.9,
+        categoryId: 1,
+        specs: { width: '142 mm' },
+        partNumbers: ['0 986 494 105', '1302-7541'],
+        vehicles: [vehicle(3), vehicle(5)],
+      });
+    });
+
+    it('keeps a missing price as null in the result', async () => {
+      update.mockResolvedValue(updated({ price: null, specs: null }));
+
+      const result = await service.updatePartForAdmin(1, { price: null });
+
+      expect(result.price).toBeNull();
+      expect(result.specs).toBeNull();
     });
   });
 

@@ -17,6 +17,7 @@ describe('API (e2e)', () => {
   const findPartSlugs = vi.fn();
   const findPart = vi.fn();
   const findUser = vi.fn();
+  const updatePart = vi.fn();
 
   const password = 'secret-pass';
   const users = {
@@ -51,7 +52,11 @@ describe('API (e2e)', () => {
       .overrideProvider(PrismaService)
       .useValue({
         category: { findMany },
-        part: { findMany: findPartSlugs, findUnique: findPart },
+        part: {
+          findMany: findPartSlugs,
+          findUnique: findPart,
+          update: updatePart,
+        },
         user: { findUnique: findUser },
       })
       .compile();
@@ -174,6 +179,87 @@ describe('API (e2e)', () => {
         .get('/api/admin/parts/abc')
         .set('Cookie', cookie)
         .expect(400);
+    });
+  });
+
+  describe('admin part update', () => {
+    // the body the admin form sends
+    const body = {
+      slug: 'oil-filter-mann',
+      name: 'Oil filter',
+      brand: 'MANN-FILTER',
+      description: 'Spin-on oil filter',
+      price: null,
+      categoryId: 2,
+      vehicleIds: [3, 6],
+    };
+    const updated = {
+      id: 2,
+      ...body,
+      specs: null,
+      partNumbers: [{ number: 'W 712/95' }],
+      fitments: [{ vehicle: { id: 3, make: 'BMW' } }],
+    };
+
+    beforeEach(() => {
+      updatePart.mockReset();
+      updatePart.mockResolvedValue(updated);
+    });
+
+    it('answers 401 without a cookie', async () => {
+      await request(app.getHttpServer())
+        .patch('/api/admin/parts/2')
+        .send(body)
+        .expect(401);
+      expect(updatePart).not.toHaveBeenCalled();
+    });
+
+    it('answers 403 to a plain user', async () => {
+      const cookie = await login(users.user.email);
+      await request(app.getHttpServer())
+        .patch('/api/admin/parts/2')
+        .set('Cookie', cookie)
+        .send(body)
+        .expect(403);
+      expect(updatePart).not.toHaveBeenCalled();
+    });
+
+    it('updates the part for an admin and returns the whole part', async () => {
+      const cookie = await login(users.admin.email);
+      const res = await request(app.getHttpServer())
+        .patch('/api/admin/parts/2')
+        .set('Cookie', cookie)
+        .send(body)
+        .expect(200);
+
+      expect(res.body).toEqual({
+        id: 2,
+        slug: 'oil-filter-mann',
+        name: 'Oil filter',
+        brand: 'MANN-FILTER',
+        description: 'Spin-on oil filter',
+        price: null,
+        categoryId: 2,
+        specs: null,
+        partNumbers: ['W 712/95'],
+        vehicles: [{ id: 3, make: 'BMW' }],
+      });
+    });
+
+    it('answers 400 and writes nothing for invalid fields', async () => {
+      const cookie = await login(users.admin.email);
+      for (const bad of [
+        { vehicleIds: ['a'] },
+        { name: null },
+        { categoryId: 1.5 },
+      ]) {
+        await request(app.getHttpServer())
+          .patch('/api/admin/parts/2')
+          .set('Cookie', cookie)
+          .send(bad)
+          .expect(400);
+      }
+      expect(updatePart).not.toHaveBeenCalled();
     });
   });
 

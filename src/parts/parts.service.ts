@@ -1,4 +1,9 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { PartsQueryDto } from './dto/parts-query.dto.js';
 import { normalizeLimit, parsePage } from './config/index.js';
@@ -8,6 +13,7 @@ import { PartsPageDto } from './dto/parts-page.dto.js';
 import { SearchPartsQueryDto } from './dto/search-parts-query.dto.js';
 import { normalizeNumber } from '../common/normalize-part-number.js';
 import { AdminPartDto } from './dto/admin-part.dto.js';
+import { UpdatePartDto } from './dto/update-part.dto.js';
 
 const partInclude = {
   category: true,
@@ -117,6 +123,73 @@ export class PartsService {
     };
   }
 
+  async updatePartForAdmin(
+    id: number,
+    data: UpdatePartDto,
+  ): Promise<AdminPartDto> {
+    let row;
+    try {
+      row = await this.prisma.part.update({
+        where: { id },
+        data: {
+          slug: data.slug,
+          name: data.name,
+          brand: data.brand,
+          description: data.description,
+          price: data.price,
+          categoryId: data.categoryId,
+          ...(data.vehicleIds && {
+            fitments: {
+              deleteMany: { vehicleId: { notIn: data.vehicleIds } },
+              createMany: {
+                data: data.vehicleIds.map((vehicleId) => ({ vehicleId })),
+                skipDuplicates: true,
+              },
+            },
+          }),
+        },
+        select: {
+          id: true,
+          slug: true,
+          name: true,
+          brand: true,
+          description: true,
+          price: true,
+          categoryId: true,
+          specs: true,
+          partNumbers: { orderBy: { id: 'asc' } },
+          fitments: {
+            select: { vehicle: true },
+            orderBy: { vehicleId: 'asc' },
+          },
+        },
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError) {
+        switch (error.code) {
+          case 'P2025':
+            throw new NotFoundException('Part not found');
+          case 'P2002':
+            throw new ConflictException('This slug is already taken');
+          case 'P2003':
+            throw new BadRequestException('Unknown category or vehicle');
+        }
+      }
+      throw error;
+    }
+    return {
+      id: row.id,
+      slug: row.slug,
+      name: row.name,
+      brand: row.brand,
+      description: row.description,
+      price: row.price === null ? null : Number(row.price),
+      categoryId: row.categoryId,
+      specs: (row.specs as Record<string, unknown> | null) ?? null,
+      partNumbers: row.partNumbers.map((n) => n.number),
+      vehicles: row.fitments.map((f) => f.vehicle),
+    };
+  }
   async searchParts({
     q = '',
     page: pageArg,

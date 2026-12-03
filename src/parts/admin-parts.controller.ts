@@ -1,11 +1,15 @@
 import {
+  Body,
   Controller,
   Get,
   Param,
   ParseIntPipe,
+  Patch,
   UseGuards,
 } from '@nestjs/common';
 import {
+  ApiBadRequestResponse,
+  ApiConflictResponse,
   ApiCookieAuth,
   ApiForbiddenResponse,
   ApiNotFoundResponse,
@@ -19,6 +23,7 @@ import { RolesGuard } from '../auth/guards/roles.guard.js';
 import { Roles } from '../auth/decorators/roles.decorator.js';
 import { PartsService } from './parts.service.js';
 import { AdminPartDto } from './dto/admin-part.dto.js';
+import { UpdatePartDto } from './dto/update-part.dto.js';
 
 @ApiTags('admin/parts')
 @ApiCookieAuth()
@@ -36,5 +41,24 @@ export class AdminPartsController {
   @ApiNotFoundResponse({ description: 'No part with this id' })
   async getPart(@Param('id', ParseIntPipe) id: number): Promise<AdminPartDto> {
     return this.partsService.getPartForAdmin(id);
+  }
+
+  @Patch(':id')
+  @ApiOperation({
+    summary: 'Update a part',
+    description:
+      'Send only the fields that change. vehicleIds is the whole set of vehicles the part fits. Returns the updated part in the same shape as GET.',
+  })
+  @ApiOkResponse({ type: AdminPartDto })
+  @ApiBadRequestResponse({
+    description: 'Invalid fields, or an unknown category or vehicle',
+  })
+  @ApiNotFoundResponse({ description: 'No part with this id' })
+  @ApiConflictResponse({ description: 'This slug is already taken' })
+  async updatePart(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: UpdatePartDto,
+  ): Promise<AdminPartDto> {
+    return this.partsService.updatePartForAdmin(id, body);
   }
 }

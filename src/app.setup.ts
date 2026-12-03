@@ -18,7 +18,11 @@ export function configureApp(app: INestApplication): void {
     .split(',')
     .map((origin) => origin.trim())
     .filter(Boolean);
-  app.enableCors({ origin: origins, methods: ['GET', 'POST'], credentials: true });
+  app.enableCors({
+    origin: origins,
+    methods: ['GET', 'POST', 'PATCH'],
+    credentials: true,
+  });
   app.use(cookieParser());
 
   const document = SwaggerModule.createDocument(
