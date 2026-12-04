@@ -1,7 +1,10 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
+  HttpCode,
+  NotFoundException,
   Param,
   ParseIntPipe,
   Patch,
@@ -19,6 +22,7 @@ import {
   ApiOperation,
   ApiTags,
   ApiUnauthorizedResponse,
+  ApiResponse,
 } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../auth/guards/roles.guard.js';
@@ -78,5 +82,11 @@ export class AdminPartsController {
   @ApiConflictResponse({ description: 'This slug is already taken' })
   async createPart(@Body() body: CreatePartDto): Promise<AdminPartDto> {
     return this.partsService.createPart(body);
+  }
+
+  @Delete(':id')
+  @HttpCode(204)
+  async deletePart(@Param('id', ParseIntPipe) id: number) {
+    return this.partsService.deletePart(id);
   }
 }

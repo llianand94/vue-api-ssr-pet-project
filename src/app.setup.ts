@@ -20,7 +20,7 @@ export function configureApp(app: INestApplication): void {
     .filter(Boolean);
   app.enableCors({
     origin: origins,
-    methods: ['GET', 'POST', 'PATCH'],
+    methods: ['GET', 'POST', 'PATCH', 'DELETE'],
     credentials: true,
   });
   app.use(cookieParser());

@@ -20,6 +20,7 @@ describe('API (e2e)', () => {
   const findUser = vi.fn();
   const updatePart = vi.fn();
   const createPart = vi.fn();
+  const deletePart = vi.fn();
 
   const password = 'secret-pass';
   const users = {
@@ -59,6 +60,7 @@ describe('API (e2e)', () => {
           findUnique: findPart,
           update: updatePart,
           create: createPart,
+          delete: deletePart,
         },
         user: { findUnique: findUser },
       })
@@ -343,6 +345,39 @@ describe('API (e2e)', () => {
           .expect(400);
       }
       expect(createPart).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('admin part delete', () => {
+    beforeEach(() => {
+      deletePart.mockReset();
+      deletePart.mockResolvedValue(undefined);
+    });
+
+    it('answers 401 without a cookie', async () => {
+      await request(app.getHttpServer()).delete('/api/admin/parts/2').expect(401);
+      expect(deletePart).not.toHaveBeenCalled();
+    });
+
+    it('answers 403 to a plain user', async () => {
+      const cookie = await login(users.user.email);
+      await request(app.getHttpServer())
+        .delete('/api/admin/parts/2')
+        .set('Cookie', cookie)
+        .expect(403);
+      expect(deletePart).not.toHaveBeenCalled();
+    });
+
+    it('deletes the part for an admin and answers 204 without a body', async () => {
+      const cookie = await login(users.admin.email);
+      const res = await request(app.getHttpServer())
+        .delete('/api/admin/parts/2')
+        .set('Cookie', cookie)
+        .expect(204);
+
+      expect(res.body).toEqual({});
+      expect(deletePart).toHaveBeenCalledTimes(1);
+      expect(deletePart).toHaveBeenCalledWith({ where: { id: 2 } });
     });
   });
 

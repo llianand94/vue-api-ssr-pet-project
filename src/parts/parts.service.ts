@@ -265,4 +265,12 @@ export class PartsService {
     });
     return slugs.map((p) => p.slug);
   }
+
+  async deletePart(id: number): Promise<void> {
+    try {
+      await this.prisma.part.delete({ where: { id }})
+    } catch (error) {
+      mapPrismaError(error);
+    }
+  }
 }

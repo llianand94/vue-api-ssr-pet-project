@@ -83,6 +83,7 @@ describe('PartsService', () => {
   const findUnique = vi.fn();
   const update = vi.fn();
   const create = vi.fn();
+  const deleteOne = vi.fn();
 
   const count = vi.fn();
   const $transaction = vi.fn();
@@ -94,6 +95,7 @@ describe('PartsService', () => {
     count.mockReset();
     update.mockReset();
     create.mockReset();
+    deleteOne.mockReset();
     $transaction.mockReset();
     // default state for getParts
     $transaction.mockResolvedValue([[publicPartRow()], 17]);
@@ -104,7 +106,7 @@ describe('PartsService', () => {
         {
           provide: PrismaService,
           useValue: {
-            part: { findMany, findUnique, count, update, create },
+            part: { findMany, findUnique, count, update, create, delete: deleteOne },
             $transaction,
           },
         },
@@ -670,4 +672,24 @@ describe('PartsService', () => {
       expect(result).toEqual(['a', 'b']);
     });
   });
+
+  describe('deletePart', () => {
+    it('deletes the part by id', async () => {
+      deleteOne.mockResolvedValue(undefined);
+      const result = await service.deletePart(1);
+      expect(deleteOne).toHaveBeenCalledWith({ where: { id: 1 } })
+      expect(result).toEqual(undefined);
+    })
+
+    it('throws NotFoundException when there is no such part', async () => {
+      deleteOne.mockRejectedValue(
+        new Prisma.PrismaClientKnownRequestError('not found', {
+          code: 'P2025',
+          clientVersion: 'test',
+        }),
+      );
+
+      await expect(service.deletePart(99)).rejects.toThrow(NotFoundException);
+    });
+  })
 });
