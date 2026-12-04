@@ -6,6 +6,7 @@ import { AppModule } from './../src/app.module.js';
 import { configureApp } from './../src/app.setup.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import argon2 from 'argon2';
+import { adminPartRow, createPartDto } from './fixtures/part.js';
 
 const ORIGIN = 'http://localhost:5173';
 
@@ -18,6 +19,7 @@ describe('API (e2e)', () => {
   const findPart = vi.fn();
   const findUser = vi.fn();
   const updatePart = vi.fn();
+  const createPart = vi.fn();
 
   const password = 'secret-pass';
   const users = {
@@ -56,6 +58,7 @@ describe('API (e2e)', () => {
           findMany: findPartSlugs,
           findUnique: findPart,
           update: updatePart,
+          create: createPart,
         },
         user: { findUnique: findUser },
       })
@@ -260,6 +263,86 @@ describe('API (e2e)', () => {
           .expect(400);
       }
       expect(updatePart).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('admin part create', () => {
+    beforeEach(() => {
+      createPart.mockReset();
+      createPart.mockResolvedValue(adminPartRow());
+    });
+
+    it('creates the part for an admin and returns it', async () => {
+      const dto = createPartDto();
+      const cookie = await login(users.admin.email);
+      const res = await request(app.getHttpServer())
+        .post('/api/admin/parts')
+        .set('Cookie', cookie)
+        .send(dto)
+        .expect(201);
+
+      expect(res.body).toMatchObject({
+        id: 1,
+        slug: dto.slug,
+        name: dto.name,
+        description: dto.description,
+        price: dto.price,
+        partNumbers: dto.partNumbers,
+        vehicles: expect.arrayContaining(
+          dto.vehicleIds!.map((id) => expect.objectContaining({ id })),
+        ),
+      });
+
+      expect(createPart).toHaveBeenCalledTimes(1);
+      expect(createPart.mock.calls[0][0].data).toMatchObject({
+        slug: dto.slug,
+        partNumbers: {
+          create: [
+            { number: dto.partNumbers![0] },
+            { number: dto.partNumbers![1] },
+          ],
+        },
+        fitments: {
+          createMany: { data: [{ vehicleId: 3 }, { vehicleId: 5 }] },
+        },
+      });
+    });
+
+    it('answers 401 without a cookie', async () => {
+      await request(app.getHttpServer())
+        .post('/api/admin/parts')
+        .send(createPartDto())
+        .expect(401);
+      expect(createPart).not.toHaveBeenCalled();
+    });
+
+    it('answers 403 to a plain user', async () => {
+      const cookie = await login(users.user.email);
+      await request(app.getHttpServer())
+        .post('/api/admin/parts')
+        .set('Cookie', cookie)
+        .send(createPartDto())
+        .expect(403);
+      expect(createPart).not.toHaveBeenCalled();
+    });
+
+    it('answers 400 and writes nothing for an invalid body', async () => {
+      const cookie = await login(users.admin.email);
+      for (const bad of [
+        createPartDto({ slug: undefined }),
+        createPartDto({ slug: 'Bad Slug' }),
+        createPartDto({ price: 1.999 }),
+        createPartDto({ categoryId: 1.5 }),
+        createPartDto({ vehicleIds: [3, 3] }),
+        createPartDto({ partNumbers: [''] }),
+      ]) {
+        await request(app.getHttpServer())
+          .post('/api/admin/parts')
+          .set('Cookie', cookie)
+          .send(bad)
+          .expect(400);
+      }
+      expect(createPart).not.toHaveBeenCalled();
     });
   });
 

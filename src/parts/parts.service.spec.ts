@@ -12,17 +12,12 @@ import {
   ConflictException,
   NotFoundException,
 } from '@nestjs/common';
-import { CreatePartDto } from './dto/create-part.dto.js';
-import { AdminPartDto } from './dto/admin-part.dto.js';
-
-// the one part
-const base = {
-  slug: 'brake-pads-bosch',
-  name: 'Front brake pads',
-  brand: 'Bosch',
-  description: 'Front brake pad set',
-  categoryId: 1,
-};
+import {
+  adminPartRow,
+  base,
+  createPartDto,
+  vehicle,
+} from '../../test/fixtures/part.js';
 
 // a row as Prisma returns it with include: { category, partNumbers }
 function publicPartRow(overrides: Record<string, unknown> = {}): PartRow {
@@ -44,21 +39,6 @@ function publicPartRow(overrides: Record<string, unknown> = {}): PartRow {
   };
 }
 
-// a vehicle row as Prisma returns it
-function vehicle(id: number) {
-  return {
-    id,
-    make: 'BMW',
-    makeSlug: 'bmw',
-    model: 'X5',
-    modelSlug: 'x5',
-    generation: 'G05',
-    yearFrom: 2018,
-    yearTo: null,
-    engine: 'xDrive30d',
-  };
-}
-
 const expectedPart = {
   id: 1,
   slug: base.slug,
@@ -69,34 +49,6 @@ const expectedPart = {
   price: 49.9,
   categorySlug: 'brakes',
 };
-
-const adminPartRow = (overrides: Partial<AdminPartRow> = {}): AdminPartRow => ({
-  id: 1,
-  ...base,
-  price: new Prisma.Decimal('49.90'),
-  specs: { width: '142 mm' },
-  partNumbers: [
-    {
-      id: 1,
-      number: '0 986 494 105',
-      numberNormalized: '0986494105',
-      partId: 1,
-    },
-    { id: 2, number: '1302-7541', numberNormalized: '13027541', partId: 1 },
-  ],
-  fitments: [{ vehicle: vehicle(3) }, { vehicle: vehicle(5) }],
-  ...overrides,
-});
-
-const createPartDto = (
-  overrides: Partial<CreatePartDto> = {},
-): CreatePartDto => ({
-  ...base,
-  price: 49.9,
-  partNumbers: ['0 986 494 105', '1302-7541'],
-  vehicleIds: [3, 5],
-  ...overrides,
-});
 
 describe('reshape', () => {
   it('maps a database row to the API shape', () => {
