@@ -5,11 +5,13 @@ import {
   Param,
   ParseIntPipe,
   Patch,
+  Post,
   UseGuards,
 } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiConflictResponse,
+  ApiCreatedResponse,
   ApiCookieAuth,
   ApiForbiddenResponse,
   ApiNotFoundResponse,
@@ -24,6 +26,7 @@ import { Roles } from '../auth/decorators/roles.decorator.js';
 import { PartsService } from './parts.service.js';
 import { AdminPartDto } from './dto/admin-part.dto.js';
 import { UpdatePartDto } from './dto/update-part.dto.js';
+import { CreatePartDto } from './dto/create-part.dto.js';
 
 @ApiTags('admin/parts')
 @ApiCookieAuth()
@@ -60,5 +63,20 @@ export class AdminPartsController {
     @Body() body: UpdatePartDto,
   ): Promise<AdminPartDto> {
     return this.partsService.updatePartForAdmin(id, body);
+  }
+
+  @Post()
+  @ApiOperation({
+    summary: 'Create a part',
+    description:
+      'Returns the created part in the same shape as GET. Part numbers and specs are not set here.',
+  })
+  @ApiCreatedResponse({ type: AdminPartDto })
+  @ApiBadRequestResponse({
+    description: 'Invalid fields, or an unknown category or vehicle',
+  })
+  @ApiConflictResponse({ description: 'This slug is already taken' })
+  async createPart(@Body() body: CreatePartDto): Promise<AdminPartDto> {
+    return this.partsService.createPart(body);
   }
 }

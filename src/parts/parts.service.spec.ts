@@ -1,19 +1,35 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { PartsService, reshape } from './parts.service.js';
+import {
+  AdminPartRow,
+  PartRow,
+  PartsService,
+  reshape,
+} from './parts.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { Prisma } from '../generated/prisma/client.js';
-import { NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
+import { CreatePartDto } from './dto/create-part.dto.js';
+import { AdminPartDto } from './dto/admin-part.dto.js';
+
+// the one part
+const base = {
+  slug: 'brake-pads-bosch',
+  name: 'Front brake pads',
+  brand: 'Bosch',
+  description: 'Front brake pad set',
+  categoryId: 1,
+};
 
 // a row as Prisma returns it with include: { category, partNumbers }
-function row(overrides: Record<string, unknown> = {}) {
+function publicPartRow(overrides: Record<string, unknown> = {}): PartRow {
   return {
     id: 1,
-    slug: 'brake-pads-bosch',
-    name: 'Front brake pads',
-    brand: 'Bosch',
-    description: 'Front brake pad set',
+    ...base,
     price: new Prisma.Decimal('49.90'),
-    categoryId: 1,
     specs: null,
     category: { id: 1, slug: 'brakes', name: 'Brakes' },
     partNumbers: [
@@ -25,7 +41,7 @@ function row(overrides: Record<string, unknown> = {}) {
       },
     ],
     ...overrides,
-  } as never;
+  };
 }
 
 // a vehicle row as Prisma returns it
@@ -45,34 +61,62 @@ function vehicle(id: number) {
 
 const expectedPart = {
   id: 1,
-  slug: 'brake-pads-bosch',
-  name: 'Front brake pads',
-  brand: 'Bosch',
-  description: 'Front brake pad set',
+  slug: base.slug,
+  name: base.name,
+  brand: base.brand,
+  description: base.description,
   partNumber: '0 986 494 105',
   price: 49.9,
   categorySlug: 'brakes',
 };
 
+const adminPartRow = (overrides: Partial<AdminPartRow> = {}): AdminPartRow => ({
+  id: 1,
+  ...base,
+  price: new Prisma.Decimal('49.90'),
+  specs: { width: '142 mm' },
+  partNumbers: [
+    {
+      id: 1,
+      number: '0 986 494 105',
+      numberNormalized: '0986494105',
+      partId: 1,
+    },
+    { id: 2, number: '1302-7541', numberNormalized: '13027541', partId: 1 },
+  ],
+  fitments: [{ vehicle: vehicle(3) }, { vehicle: vehicle(5) }],
+  ...overrides,
+});
+
+const createPartDto = (
+  overrides: Partial<CreatePartDto> = {},
+): CreatePartDto => ({
+  ...base,
+  price: 49.9,
+  partNumbers: ['0 986 494 105', '1302-7541'],
+  vehicleIds: [3, 5],
+  ...overrides,
+});
+
 describe('reshape', () => {
   it('maps a database row to the API shape', () => {
-    expect(reshape(row())).toEqual(expectedPart);
+    expect(reshape(publicPartRow())).toEqual(expectedPart);
   });
 
   it('turns a Decimal price into a number', () => {
-    expect(typeof reshape(row()).price).toBe('number');
+    expect(typeof reshape(publicPartRow()).price).toBe('number');
   });
 
   it('keeps a missing price as null (price on request)', () => {
-    expect(reshape(row({ price: null })).price).toBeNull();
+    expect(reshape(publicPartRow({ price: null })).price).toBeNull();
   });
 
   it('uses an empty string when the part has no numbers', () => {
-    expect(reshape(row({ partNumbers: [] })).partNumber).toBe('');
+    expect(reshape(publicPartRow({ partNumbers: [] })).partNumber).toBe('');
   });
 
   it('does not leak extra columns', () => {
-    const result = reshape(row());
+    const result = reshape(publicPartRow());
     expect(result).not.toHaveProperty('categoryId');
     expect(result).not.toHaveProperty('specs');
     expect(result).not.toHaveProperty('category');
@@ -86,6 +130,7 @@ describe('PartsService', () => {
   const findMany = vi.fn();
   const findUnique = vi.fn();
   const update = vi.fn();
+  const create = vi.fn();
 
   const count = vi.fn();
   const $transaction = vi.fn();
@@ -96,9 +141,10 @@ describe('PartsService', () => {
     findUnique.mockReset();
     count.mockReset();
     update.mockReset();
+    create.mockReset();
     $transaction.mockReset();
     // default state for getParts
-    $transaction.mockResolvedValue([[row()], 17]);
+    $transaction.mockResolvedValue([[publicPartRow()], 17]);
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -106,7 +152,7 @@ describe('PartsService', () => {
         {
           provide: PrismaService,
           useValue: {
-            part: { findMany, findUnique, count, update },
+            part: { findMany, findUnique, count, update, create },
             $transaction,
           },
         },
@@ -118,7 +164,7 @@ describe('PartsService', () => {
 
   describe('getPart', () => {
     it('looks the part up by slug and returns it in the API shape', async () => {
-      findUnique.mockResolvedValue(row());
+      findUnique.mockResolvedValue(publicPartRow());
       const slug = 'brake-pads-bosch';
       const result = await service.getPart(slug);
 
@@ -136,7 +182,7 @@ describe('PartsService', () => {
   describe('getPartForAdmin', () => {
     it('returns the whole part with plain numbers and vehicle ids', async () => {
       findUnique.mockResolvedValue(
-        row({
+        adminPartRow({
           partNumbers: [
             {
               id: 1,
@@ -166,7 +212,7 @@ describe('PartsService', () => {
     });
 
     it('keeps a missing price as null', async () => {
-      findUnique.mockResolvedValue(row({ price: null, fitments: [] }));
+      findUnique.mockResolvedValue(adminPartRow({ price: null, fitments: [] }));
       const part = await service.getPartForAdmin(1);
       expect(part.price).toBeNull();
       expect(part.vehicles).toEqual([]);
@@ -181,23 +227,8 @@ describe('PartsService', () => {
   });
 
   describe('updatePartForAdmin', () => {
-    // a row as update() returns it with the admin select
-    const updated = (overrides: Record<string, unknown> = {}) => ({
-      id: 1,
-      slug: 'brake-pads-bosch',
-      name: 'Front brake pads',
-      brand: 'Bosch',
-      description: 'Front brake pad set',
-      price: new Prisma.Decimal('49.90'),
-      categoryId: 1,
-      specs: { width: '142 mm' },
-      partNumbers: [{ number: '0 986 494 105' }, { number: '1302-7541' }],
-      fitments: [{ vehicle: vehicle(3) }, { vehicle: vehicle(5) }],
-      ...overrides,
-    });
-
     it('replaces the fitments with the given vehicleIds', async () => {
-      update.mockResolvedValue(updated());
+      update.mockResolvedValue(adminPartRow());
       const dto = { name: 'New name', price: null, vehicleIds: [1, 2] };
 
       await service.updatePartForAdmin(1, dto);
@@ -221,7 +252,7 @@ describe('PartsService', () => {
     });
 
     it('clears the fitments when vehicleIds is an empty list', async () => {
-      update.mockResolvedValue(updated({ fitments: [] }));
+      update.mockResolvedValue(adminPartRow({ fitments: [] }));
 
       await service.updatePartForAdmin(1, { vehicleIds: [] });
 
@@ -232,7 +263,7 @@ describe('PartsService', () => {
     });
 
     it('leaves the fitments alone when vehicleIds is not sent', async () => {
-      update.mockResolvedValue(updated());
+      update.mockResolvedValue(adminPartRow());
 
       await service.updatePartForAdmin(1, { name: 'New name', price: null });
 
@@ -240,7 +271,7 @@ describe('PartsService', () => {
     });
 
     it('returns the part in the admin shape', async () => {
-      update.mockResolvedValue(updated());
+      update.mockResolvedValue(adminPartRow());
 
       await expect(service.updatePartForAdmin(1, {})).resolves.toEqual({
         id: 1,
@@ -257,12 +288,75 @@ describe('PartsService', () => {
     });
 
     it('keeps a missing price as null in the result', async () => {
-      update.mockResolvedValue(updated({ price: null, specs: null }));
+      update.mockResolvedValue(adminPartRow({ price: null, specs: null }));
 
       const result = await service.updatePartForAdmin(1, { price: null });
 
       expect(result.price).toBeNull();
       expect(result.specs).toBeNull();
+    });
+  });
+
+  describe('createPart', () => {
+    it('writes the fields, the fitments and the normalized part numbers', async () => {
+      create.mockResolvedValue(adminPartRow());
+      const dto = createPartDto();
+      await service.createPart(dto);
+
+      expect(create.mock.calls[0][0].data).toMatchObject({
+        slug: dto.slug,
+        name: dto.name,
+        fitments: {
+          createMany: {
+            data: dto.vehicleIds?.map((vehicleId) => ({ vehicleId })),
+            skipDuplicates: true,
+          },
+        },
+        partNumbers: {
+          create: [
+            { number: '0 986 494 105', numberNormalized: '0986494105' },
+            { number: '1302-7541', numberNormalized: '13027541' },
+          ],
+        },
+      });
+    });
+
+    it('does not send fitments when vehicleIds is not given', async () => {
+      create.mockResolvedValue(adminPartRow({ fitments: [] }));
+      await service.createPart(createPartDto({ vehicleIds: undefined }));
+      const { data } = create.mock.lastCall?.[0];
+      expect(create).toHaveBeenCalledTimes(1);
+      expect(data).not.toHaveProperty('fitments');
+    });
+
+    it('does not send partNumbers when partNumbers is not given', async () => {
+      create.mockResolvedValue(adminPartRow({ partNumbers: [] }));
+      await service.createPart(createPartDto({ partNumbers: undefined }));
+      const { data } = create.mock.lastCall?.[0];
+      expect(create).toHaveBeenCalledTimes(1);
+      expect(data).not.toHaveProperty('partNumbers');
+    });
+
+    it('throws ConflictException when the slug is already taken', async () => {
+      create.mockRejectedValue( new Prisma.PrismaClientKnownRequestError('dup', {
+          code: 'P2002',
+          clientVersion: 'test',
+        }),
+      );
+      await expect(service.createPart(createPartDto())).rejects.toThrow(ConflictException)
+    })
+
+    it('throws BadRequestException when the category or a vehicle does not exist', async () => {
+      create.mockRejectedValue(
+        new Prisma.PrismaClientKnownRequestError('fk', {
+          code: 'P2003',
+          clientVersion: 'test',
+        }),
+      );
+
+      await expect(service.createPart(createPartDto())).rejects.toThrow(
+        BadRequestException,
+      );
     });
   });
 

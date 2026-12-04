@@ -14,13 +14,14 @@ import { SearchPartsQueryDto } from './dto/search-parts-query.dto.js';
 import { normalizeNumber } from '../common/normalize-part-number.js';
 import { AdminPartDto } from './dto/admin-part.dto.js';
 import { UpdatePartDto } from './dto/update-part.dto.js';
+import { CreatePartDto } from './dto/create-part.dto.js';
 
 const partInclude = {
   category: true,
   partNumbers: { take: 1, orderBy: { id: 'asc' } },
 } satisfies Prisma.PartInclude;
 
-type PartRow = Prisma.PartGetPayload<{ include: typeof partInclude }>;
+export type PartRow = Prisma.PartGetPayload<{ include: typeof partInclude }>;
 
 export function reshape(p: PartRow): PartDto {
   const { id, slug, name, brand, partNumbers, price, description } = p;
@@ -54,6 +55,50 @@ function composePartsWhere({
       fitments: { some: { vehicle } },
     }),
   };
+}
+
+const adminPartSelect = {
+  id: true,
+  slug: true,
+  name: true,
+  brand: true,
+  description: true,
+  price: true,
+  categoryId: true,
+  specs: true,
+  partNumbers: { orderBy: { id: 'asc' } },
+  fitments: { select: { vehicle: true }, orderBy: { vehicleId: 'asc' } },
+} satisfies Prisma.PartSelect;
+
+export type AdminPartRow = Prisma.PartGetPayload<{ select: typeof adminPartSelect }>;
+
+function toAdminPart(row: AdminPartRow): AdminPartDto {
+  return {
+    id: row.id,
+    slug: row.slug,
+    name: row.name,
+    brand: row.brand,
+    description: row.description,
+    price: row.price === null ? null : Number(row.price),
+    categoryId: row.categoryId,
+    specs: (row.specs as Record<string, unknown> | null) ?? null,
+    partNumbers: row.partNumbers.map((n) => n.number),
+    vehicles: row.fitments.map((f) => f.vehicle),
+  };
+}
+
+function mapPrismaError(error: any): never {
+  if (error instanceof Prisma.PrismaClientKnownRequestError) {
+    switch (error.code) {
+      case 'P2025':
+        throw new NotFoundException('Part not found');
+      case 'P2002':
+        throw new ConflictException('This slug is already taken');
+      case 'P2003':
+        throw new BadRequestException('Unknown category or vehicle');
+    }
+  }
+  throw error;
 }
 
 @Injectable()
@@ -99,37 +144,19 @@ export class PartsService {
   async getPartForAdmin(id: number): Promise<AdminPartDto> {
     const row = await this.prisma.part.findUnique({
       where: { id },
-      include: {
-        partNumbers: { orderBy: { id: 'asc' } },
-        fitments: {
-          select: { vehicle: true },
-          orderBy: { vehicleId: 'asc' },
-        },
-      },
+      select: adminPartSelect,
     });
     if (!row) throw new NotFoundException('Part not found');
 
-    return {
-      id: row.id,
-      slug: row.slug,
-      name: row.name,
-      brand: row.brand,
-      description: row.description,
-      price: row.price === null ? null : Number(row.price),
-      categoryId: row.categoryId,
-      specs: (row.specs as Record<string, unknown> | null) ?? null,
-      partNumbers: row.partNumbers.map((n) => n.number),
-      vehicles: row.fitments.map((f) => f.vehicle),
-    };
+    return toAdminPart(row);
   }
 
   async updatePartForAdmin(
     id: number,
     data: UpdatePartDto,
   ): Promise<AdminPartDto> {
-    let row;
     try {
-      row = await this.prisma.part.update({
+      const row = await this.prisma.part.update({
         where: { id },
         data: {
           slug: data.slug,
@@ -148,48 +175,49 @@ export class PartsService {
             },
           }),
         },
-        select: {
-          id: true,
-          slug: true,
-          name: true,
-          brand: true,
-          description: true,
-          price: true,
-          categoryId: true,
-          specs: true,
-          partNumbers: { orderBy: { id: 'asc' } },
-          fitments: {
-            select: { vehicle: true },
-            orderBy: { vehicleId: 'asc' },
-          },
-        },
+        select: adminPartSelect,
       });
+      return toAdminPart(row);
     } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError) {
-        switch (error.code) {
-          case 'P2025':
-            throw new NotFoundException('Part not found');
-          case 'P2002':
-            throw new ConflictException('This slug is already taken');
-          case 'P2003':
-            throw new BadRequestException('Unknown category or vehicle');
-        }
-      }
-      throw error;
+      mapPrismaError(error);
     }
-    return {
-      id: row.id,
-      slug: row.slug,
-      name: row.name,
-      brand: row.brand,
-      description: row.description,
-      price: row.price === null ? null : Number(row.price),
-      categoryId: row.categoryId,
-      specs: (row.specs as Record<string, unknown> | null) ?? null,
-      partNumbers: row.partNumbers.map((n) => n.number),
-      vehicles: row.fitments.map((f) => f.vehicle),
-    };
   }
+
+  async createPart(data: CreatePartDto): Promise<AdminPartDto> {
+    try {
+      const part = await this.prisma.part.create({
+        data: {
+          slug: data.slug,
+          name: data.name,
+          brand: data.brand,
+          description: data.description,
+          price: data.price,
+          categoryId: data.categoryId,
+          ...(data.vehicleIds && {
+            fitments: {
+              createMany: {
+                data: data.vehicleIds.map((vehicleId) => ({ vehicleId })),
+                skipDuplicates: true,
+              },
+            },
+          }),
+          ...(data.partNumbers && {
+            partNumbers: {
+              create: data.partNumbers.map((number) => ({
+                number,
+                numberNormalized: normalizeNumber(number),
+              })),
+            },
+          }),
+        },
+        select: adminPartSelect,
+      });
+      return toAdminPart(part);
+    } catch (error) {
+      mapPrismaError(error);
+    }
+  }
+
   async searchParts({
     q = '',
     page: pageArg,
