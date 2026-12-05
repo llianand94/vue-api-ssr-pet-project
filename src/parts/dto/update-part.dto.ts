@@ -74,6 +74,17 @@ export class UpdatePartDto {
   @Min(1)
   categoryId?: number;
 
+  @ApiPropertyOptional()
+  @IsOptional()
+  @ValidateIf(notUndefined)
+  @IsArray()
+  @ArrayMaxSize(50)
+  @ArrayUnique()
+  @IsString({ each: true })
+  @IsNotEmpty({ each: true })
+  @MaxLength(191, { each: true })
+  partNumbers?: string[] 
+
   @ApiPropertyOptional({
     type: [Number],
     description:

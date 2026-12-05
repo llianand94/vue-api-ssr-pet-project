@@ -101,6 +101,23 @@ function mapPrismaError(error: any): never {
   throw error;
 }
 
+// rows for the part_number table; rejects numbers that are empty or repeat
+// each other once normalized ("0 986-494 105" and "0986494105" are one number)
+function fillPartNumbers(partNumbers: string[]) {
+  const rows = partNumbers.map((number) => ({
+    number,
+    numberNormalized: normalizeNumber(number),
+  }));
+  const normalized = rows.map((row) => row.numberNormalized);
+  if (normalized.some((n) => n === '')) {
+    throw new BadRequestException('Part number has no letters or digits');
+  }
+  if (new Set(normalized).size !== normalized.length) {
+    throw new BadRequestException('Duplicate part numbers');
+  }
+  return rows;
+}
+
 @Injectable()
 export class PartsService {
   constructor(private readonly prisma: PrismaService) {}
@@ -155,6 +172,7 @@ export class PartsService {
     id: number,
     data: UpdatePartDto,
   ): Promise<AdminPartDto> {
+    const partNumbers = data.partNumbers && fillPartNumbers(data.partNumbers);
     try {
       const row = await this.prisma.part.update({
         where: { id },
@@ -174,6 +192,9 @@ export class PartsService {
               },
             },
           }),
+          ...(partNumbers && {
+            partNumbers: { deleteMany: {}, create: partNumbers },
+          }),
         },
         select: adminPartSelect,
       });
@@ -184,6 +205,7 @@ export class PartsService {
   }
 
   async createPart(data: CreatePartDto): Promise<AdminPartDto> {
+    const partNumbers = data.partNumbers && fillPartNumbers(data.partNumbers);
     try {
       const part = await this.prisma.part.create({
         data: {
@@ -201,14 +223,7 @@ export class PartsService {
               },
             },
           }),
-          ...(data.partNumbers && {
-            partNumbers: {
-              create: data.partNumbers.map((number) => ({
-                number,
-                numberNormalized: normalizeNumber(number),
-              })),
-            },
-          }),
+          ...(partNumbers && { partNumbers: { create: partNumbers } }),
         },
         select: adminPartSelect,
       });

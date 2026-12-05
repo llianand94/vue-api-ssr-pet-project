@@ -106,7 +106,14 @@ describe('PartsService', () => {
         {
           provide: PrismaService,
           useValue: {
-            part: { findMany, findUnique, count, update, create, delete: deleteOne },
+            part: {
+              findMany,
+              findUnique,
+              count,
+              update,
+              create,
+              delete: deleteOne,
+            },
             $transaction,
           },
         },
@@ -249,6 +256,51 @@ describe('PartsService', () => {
       expect(result.price).toBeNull();
       expect(result.specs).toBeNull();
     });
+
+    it('replaces the part numbers and normalizes them', async () => {
+      const partNumbers = ['a b', 'c-d'];
+      const numbersNormalized = ['AB', 'CD'];
+      update.mockResolvedValue(adminPartRow());
+      await service.updatePartForAdmin(1, { partNumbers });
+
+      expect(update.mock.calls[0][0].data.partNumbers).toEqual({
+        deleteMany: {},
+        create: [
+          { number: partNumbers[0], numberNormalized: numbersNormalized[0] },
+          { number: partNumbers[1], numberNormalized: numbersNormalized[1] },
+        ],
+      });
+    });
+    it('removes all part numbers when an empty list is sent', async () => {
+      update.mockResolvedValue(adminPartRow());
+      await service.updatePartForAdmin(1, { partNumbers: [] });
+
+      expect(update.mock.calls[0][0].data.partNumbers).toEqual({
+        deleteMany: {},
+        create: [],
+      });
+    });
+    it('leaves the part numbers alone when they are not sent', async () => {
+      update.mockResolvedValue(adminPartRow());
+      await service.updatePartForAdmin(1, {});
+      expect(update.mock.calls[0][0].data).not.toHaveProperty('partNumbers')
+    });
+
+    it('answers 400 and writes nothing when part numbers repeat after normalizing', async () => {
+      await expect(
+        service.updatePartForAdmin(1, {
+          partNumbers: ['0 986-494 105', '0986494105'],
+        }),
+      ).rejects.toThrow(BadRequestException);
+      expect(update).not.toHaveBeenCalled();
+    });
+
+    it('answers 400 for a part number with no letters or digits', async () => {
+      await expect(
+        service.updatePartForAdmin(1, { partNumbers: ['---'] }),
+      ).rejects.toThrow(BadRequestException);
+      expect(update).not.toHaveBeenCalled();
+    });
   });
 
   describe('createPart', () => {
@@ -291,14 +343,26 @@ describe('PartsService', () => {
       expect(data).not.toHaveProperty('partNumbers');
     });
 
+    it('answers 400 and writes nothing when part numbers repeat after normalizing', async () => {
+      await expect(
+        service.createPart(
+          createPartDto({ partNumbers: ['0 986-494 105', '0986494105'] }),
+        ),
+      ).rejects.toThrow(BadRequestException);
+      expect(create).not.toHaveBeenCalled();
+    });
+
     it('throws ConflictException when the slug is already taken', async () => {
-      create.mockRejectedValue( new Prisma.PrismaClientKnownRequestError('dup', {
+      create.mockRejectedValue(
+        new Prisma.PrismaClientKnownRequestError('dup', {
           code: 'P2002',
           clientVersion: 'test',
         }),
       );
-      await expect(service.createPart(createPartDto())).rejects.toThrow(ConflictException)
-    })
+      await expect(service.createPart(createPartDto())).rejects.toThrow(
+        ConflictException,
+      );
+    });
 
     it('throws BadRequestException when the category or a vehicle does not exist', async () => {
       create.mockRejectedValue(
@@ -677,9 +741,9 @@ describe('PartsService', () => {
     it('deletes the part by id', async () => {
       deleteOne.mockResolvedValue(undefined);
       const result = await service.deletePart(1);
-      expect(deleteOne).toHaveBeenCalledWith({ where: { id: 1 } })
+      expect(deleteOne).toHaveBeenCalledWith({ where: { id: 1 } });
       expect(result).toEqual(undefined);
-    })
+    });
 
     it('throws NotFoundException when there is no such part', async () => {
       deleteOne.mockRejectedValue(
@@ -691,5 +755,5 @@ describe('PartsService', () => {
 
       await expect(service.deletePart(99)).rejects.toThrow(NotFoundException);
     });
-  })
+  });
 });
