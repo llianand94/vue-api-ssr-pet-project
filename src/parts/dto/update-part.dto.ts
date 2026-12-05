@@ -74,8 +74,12 @@ export class UpdatePartDto {
   @Min(1)
   categoryId?: number;
 
-  @ApiPropertyOptional()
-  @IsOptional()
+  @ApiPropertyOptional({
+    type: [String],
+    description:
+      'The whole set of part numbers (not a delta). [] clears it. Numbers that are the same once spaces, dashes, slashes and dots are removed are rejected',
+    example: ['0 986 494 105', '1302-7541'],
+  })
   @ValidateIf(notUndefined)
   @IsArray()
   @ArrayMaxSize(50)
@@ -83,7 +87,7 @@ export class UpdatePartDto {
   @IsString({ each: true })
   @IsNotEmpty({ each: true })
   @MaxLength(191, { each: true })
-  partNumbers?: string[] 
+  partNumbers?: string[];
 
   @ApiPropertyOptional({
     type: [Number],

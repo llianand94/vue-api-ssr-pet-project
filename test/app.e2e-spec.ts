@@ -251,12 +251,29 @@ describe('API (e2e)', () => {
       });
     });
 
+    it('passes the part numbers on to the database', async () => {
+      const cookie = await login(users.admin.email);
+      await request(app.getHttpServer())
+        .patch('/api/admin/parts/2')
+        .set('Cookie', cookie)
+        .send({ partNumbers: ['W 712/95'] })
+        .expect(200);
+
+      expect(updatePart.mock.calls[0][0].data.partNumbers).toEqual({
+        deleteMany: {},
+        create: [{ number: 'W 712/95', numberNormalized: 'W71295' }],
+      });
+    });
+
     it('answers 400 and writes nothing for invalid fields', async () => {
       const cookie = await login(users.admin.email);
       for (const bad of [
         { vehicleIds: ['a'] },
         { name: null },
         { categoryId: 1.5 },
+        { partNumbers: [''] },
+        { partNumbers: null },
+        { partNumbers: ['a', 'a'] },
       ]) {
         await request(app.getHttpServer())
           .patch('/api/admin/parts/2')
