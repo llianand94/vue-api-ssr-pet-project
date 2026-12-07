@@ -115,6 +115,30 @@ describe('API (e2e)', () => {
     expect(res.body).toEqual(['a', 'b']);
   });
 
+  it('serves a part with all its part numbers', async () => {
+    findPart.mockReset();
+    findPart.mockResolvedValue({
+      id: 1,
+      slug: 'brake-pads-bosch',
+      name: 'Front brake pads',
+      brand: 'Bosch',
+      description: 'Front brake pad set',
+      price: null,
+      category: { slug: 'brakes' },
+      partNumbers: [{ number: '0 986 494 105' }, { number: '1302-7541' }],
+    });
+
+    const res = await request(app.getHttpServer())
+      .get('/api/parts/brake-pads-bosch')
+      .expect(200);
+
+    expect(res.body).toMatchObject({
+      slug: 'brake-pads-bosch',
+      partNumber: '0 986 494 105',
+      partNumbers: ['0 986 494 105', '1302-7541'],
+    });
+  });
+
   it('rejects a repeated query param with 400', async () => {
     await request(app.getHttpServer())
       .get('/api/parts?make=bmw&make=vw')

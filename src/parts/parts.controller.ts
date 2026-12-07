@@ -7,7 +7,7 @@ import {
 } from '@nestjs/swagger';
 import { PartsService } from './parts.service.js';
 import { PartsQueryDto } from './dto/parts-query.dto.js';
-import { PartDto } from './dto/part.dto.js';
+import { PartDetailDto } from './dto/part-detail.dto.js';
 import { PartsPageDto } from './dto/parts-page.dto.js';
 import { SearchPartsQueryDto } from './dto/search-parts-query.dto.js';
 
@@ -49,9 +49,9 @@ export class PartsController {
 
   @Get(':slug')
   @ApiOperation({ summary: 'Get one part by slug' })
-  @ApiOkResponse({ type: PartDto })
+  @ApiOkResponse({ type: PartDetailDto })
   @ApiNotFoundResponse({ description: 'No part with this slug' })
-  async getPart(@Param('slug') slug: string): Promise<PartDto> {
+  async getPart(@Param('slug') slug: string): Promise<PartDetailDto> {
     return this.partsService.getPart(slug);
   }
 }

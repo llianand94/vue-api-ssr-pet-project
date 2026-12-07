@@ -132,8 +132,55 @@ describe('PartsService', () => {
       expect(findUnique).toHaveBeenCalledWith(
         expect.objectContaining({ where: { slug } }),
       );
-      expect(result).toEqual(expectedPart);
+      expect(result).toEqual({
+        ...expectedPart,
+        partNumbers: ['0 986 494 105'],
+      });
     });
+
+    it('returns every part number, in the order they were added', async () => {
+      findUnique.mockResolvedValue(
+        publicPartRow({
+          partNumbers: [
+            {
+              id: 1,
+              number: '0 986 494 105',
+              numberNormalized: '0986494105',
+              partId: 1,
+            },
+            {
+              id: 2,
+              number: '1302-7541',
+              numberNormalized: '13027541',
+              partId: 1,
+            },
+          ],
+        }),
+      );
+
+      const result = await service.getPart('brake-pads-bosch');
+
+      expect(result.partNumbers).toEqual(['0 986 494 105', '1302-7541']);
+      expect(result.partNumber).toBe('0 986 494 105');
+    });
+
+    it('asks the database for all part numbers, not just the first', async () => {
+      findUnique.mockResolvedValue(publicPartRow());
+      await service.getPart('brake-pads-bosch');
+
+      const { include } = findUnique.mock.calls[0][0];
+      expect(include.partNumbers).toEqual({ orderBy: { id: 'asc' } });
+    });
+
+    it('returns an empty list when the part has no numbers', async () => {
+      findUnique.mockResolvedValue(publicPartRow({ partNumbers: [] }));
+
+      const result = await service.getPart('brake-pads-bosch');
+
+      expect(result.partNumbers).toEqual([]);
+      expect(result.partNumber).toBe('');
+    });
+
     it('throws NotFoundException when there is no such part', async () => {
       findUnique.mockResolvedValue(null);
       await expect(service.getPart('none')).rejects.toThrow(NotFoundException);
@@ -283,7 +330,7 @@ describe('PartsService', () => {
     it('leaves the part numbers alone when they are not sent', async () => {
       update.mockResolvedValue(adminPartRow());
       await service.updatePartForAdmin(1, {});
-      expect(update.mock.calls[0][0].data).not.toHaveProperty('partNumbers')
+      expect(update.mock.calls[0][0].data).not.toHaveProperty('partNumbers');
     });
 
     it('answers 400 and writes nothing when part numbers repeat after normalizing', async () => {

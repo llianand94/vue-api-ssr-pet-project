@@ -8,6 +8,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { PartsQueryDto } from './dto/parts-query.dto.js';
 import { normalizeLimit, parsePage } from './config/index.js';
 import { PartDto } from './dto/part.dto.js';
+import { PartDetailDto } from './dto/part-detail.dto.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { PartsPageDto } from './dto/parts-page.dto.js';
 import { SearchPartsQueryDto } from './dto/search-parts-query.dto.js';
@@ -35,6 +36,20 @@ export function reshape(p: PartRow): PartDto {
     price: price === null ? price : Number(price),
     categorySlug: p.category.slug,
   };
+}
+
+// the detail page shows every part number, the lists only the first one
+const partDetailInclude = {
+  category: true,
+  partNumbers: { orderBy: { id: 'asc' } },
+} satisfies Prisma.PartInclude;
+
+type PartDetailRow = Prisma.PartGetPayload<{
+  include: typeof partDetailInclude;
+}>;
+
+export function reshapeDetail(p: PartDetailRow): PartDetailDto {
+  return { ...reshape(p), partNumbers: p.partNumbers.map((n) => n.number) };
 }
 
 function composePartsWhere({
@@ -149,13 +164,13 @@ export class PartsService {
     return { items: parts.map(reshape), total, page, pageSize };
   }
 
-  async getPart(slug: string): Promise<PartDto> {
+  async getPart(slug: string): Promise<PartDetailDto> {
     const part = await this.prisma.part.findUnique({
       where: { slug },
-      include: partInclude,
+      include: partDetailInclude,
     });
     if (!part) throw new NotFoundException('Part not found');
-    return reshape(part);
+    return reshapeDetail(part);
   }
 
   async getPartForAdmin(id: number): Promise<AdminPartDto> {

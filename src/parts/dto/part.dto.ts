@@ -17,7 +17,8 @@ export class PartDto {
   description!: string;
 
   @ApiProperty({
-    description: 'Main part number as printed, with spaces and dashes',
+    description:
+      'Main part number as printed, with spaces and dashes: the first of the part numbers',
     example: '0 986 494 105',
   })
   partNumber!: string;
