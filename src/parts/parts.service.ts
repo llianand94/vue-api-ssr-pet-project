@@ -270,13 +270,16 @@ export class PartsService {
 
     // reshape applies the same rule (includes) to pick the number to show
     const numberMatch = { numberNormalized: { contains: nq } };
+    const text = q.trim();
+    // slugs are lowercase words joined by dashes: "brake pads" finds brake-pads-bosch
+    const slugText = text.toLowerCase().replace(/\s+/g, '-');
     const where = {
       ...composePartsWhere({ make, model, vehicleId, category }),
       OR: [
-        {
-          partNumbers: { some: numberMatch },
-        },
-        { name: { contains: q.trim() } },
+        { partNumbers: { some: numberMatch } },
+        { name: { contains: text } },
+        { brand: { contains: text } },
+        { slug: { contains: slugText } },
       ],
     };
     const [parts, total] = await this.prisma.$transaction([

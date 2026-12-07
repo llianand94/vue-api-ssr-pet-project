@@ -625,9 +625,11 @@ describe('PartsService', () => {
   });
   describe('searchParts', () => {
     // the OR block that every non-empty search must produce
-    const orFor = (nq: string, name: string) => [
+    const orFor = (nq: string, text: string, slugText = text) => [
       { partNumbers: { some: { numberNormalized: { contains: nq } } } },
-      { name: { contains: name } },
+      { name: { contains: text } },
+      { brand: { contains: text } },
+      { slug: { contains: slugText } },
     ];
 
     describe('nothing to search for', () => {
@@ -669,7 +671,7 @@ describe('PartsService', () => {
 
         expect(findMany).toHaveBeenCalledWith(
           expect.objectContaining({
-            where: { OR: orFor('W71295', 'w 712/95') },
+            where: { OR: orFor('W71295', 'w 712/95', 'w-712/95') },
           }),
         );
       });
@@ -679,9 +681,17 @@ describe('PartsService', () => {
 
         expect(findMany).toHaveBeenCalledWith(
           expect.objectContaining({
-            where: { OR: orFor('FRONTBRAKE', 'front brake') },
+            where: { OR: orFor('FRONTBRAKE', 'front brake', 'front-brake') },
           }),
         );
+      });
+
+      it('also looks at the brand and at the slug (words joined by dashes)', async () => {
+        await service.searchParts({ q: 'Brake  Pads' });
+
+        const { where } = findMany.mock.calls[0][0];
+        expect(where.OR).toContainEqual({ brand: { contains: 'Brake  Pads' } });
+        expect(where.OR).toContainEqual({ slug: { contains: 'brake-pads' } });
       });
     });
 
