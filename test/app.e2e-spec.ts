@@ -21,6 +21,8 @@ describe('API (e2e)', () => {
   const updatePart = vi.fn();
   const createPart = vi.fn();
   const deletePart = vi.fn();
+  const countParts = vi.fn();
+  const transaction = vi.fn();
 
   const password = 'secret-pass';
   const users = {
@@ -61,7 +63,9 @@ describe('API (e2e)', () => {
           update: updatePart,
           create: createPart,
           delete: deletePart,
+          count: countParts,
         },
+        $transaction: transaction,
         user: { findUnique: findUser },
       })
       .compile();
@@ -386,6 +390,76 @@ describe('API (e2e)', () => {
           .expect(400);
       }
       expect(createPart).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('admin parts list', () => {
+    const listed = {
+      id: 1,
+      slug: 'brake-pads-bosch',
+      name: 'Front brake pads',
+      brand: 'Bosch',
+      description: 'Front brake pad set',
+      price: null,
+      category: { slug: 'brakes' },
+      partNumbers: [{ number: '0 986 494 105', numberNormalized: '0986494105' }],
+    };
+
+    beforeEach(() => {
+      transaction.mockReset();
+      transaction.mockResolvedValue([[listed], 1]);
+    });
+
+    it('answers 401 without a cookie', async () => {
+      await request(app.getHttpServer()).get('/api/admin/parts').expect(401);
+      expect(transaction).not.toHaveBeenCalled();
+    });
+
+    it('answers 403 to a plain user', async () => {
+      const cookie = await login(users.user.email);
+      await request(app.getHttpServer())
+        .get('/api/admin/parts')
+        .set('Cookie', cookie)
+        .expect(403);
+      expect(transaction).not.toHaveBeenCalled();
+    });
+
+    it('lists the parts as a page, without q it is not a search', async () => {
+      const cookie = await login(users.admin.email);
+      const res = await request(app.getHttpServer())
+        .get('/api/admin/parts')
+        .set('Cookie', cookie)
+        .expect(200);
+
+      expect(res.body).toMatchObject({ total: 1, page: 1, pageSize: 2 });
+      expect(res.body.items[0]).toMatchObject({
+        slug: 'brake-pads-bosch',
+        partNumber: '0 986 494 105',
+        categorySlug: 'brakes',
+      });
+      expect(findPartSlugs.mock.calls[0][0].where).not.toHaveProperty('OR');
+    });
+
+    it('searches when q is given', async () => {
+      const cookie = await login(users.admin.email);
+      await request(app.getHttpServer())
+        .get('/api/admin/parts?q=bosch&category=brakes')
+        .set('Cookie', cookie)
+        .expect(200);
+
+      expect(findPartSlugs.mock.calls[0][0].where).toMatchObject({
+        category: { slug: 'brakes' },
+        OR: expect.any(Array),
+      });
+    });
+
+    it('rejects a repeated q with 400', async () => {
+      const cookie = await login(users.admin.email);
+      await request(app.getHttpServer())
+        .get('/api/admin/parts?q=a&q=b')
+        .set('Cookie', cookie)
+        .expect(400);
+      expect(transaction).not.toHaveBeenCalled();
     });
   });
 

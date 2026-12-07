@@ -832,6 +832,48 @@ describe('PartsService', () => {
     });
   });
 
+  describe('getPartsForAdmin', () => {
+    const whereOfTheQuery = () => findMany.mock.calls[0][0].where;
+
+    it.each([
+      ['no q', {}],
+      ['an empty q', { q: '' }],
+      ['a blank q', { q: '   ' }],
+    ])('lists every part for %s (no search condition)', async (_, query) => {
+      await service.getPartsForAdmin(query);
+
+      expect(whereOfTheQuery()).toEqual({});
+    });
+
+    it('searches when q is given', async () => {
+      await service.getPartsForAdmin({ q: 'oil' });
+
+      expect(whereOfTheQuery().OR).toHaveLength(4);
+    });
+
+    it('keeps the category filter and the paging in both cases', async () => {
+      const paging = { category: 'brakes', page: '2', limit: '6' };
+
+      await service.getPartsForAdmin(paging);
+      await service.getPartsForAdmin({ ...paging, q: 'oil' });
+
+      for (const [args] of findMany.mock.calls) {
+        expect(args).toMatchObject({
+          where: { category: { slug: 'brakes' } },
+          take: 6,
+          skip: 6,
+        });
+      }
+    });
+
+    it('answers in the page shape', async () => {
+      const result = await service.getPartsForAdmin({});
+
+      expect(result).toMatchObject({ total: 17, page: 1, pageSize: 2 });
+      expect(result.items).toHaveLength(1);
+    });
+  });
+
   describe('deletePart', () => {
     it('deletes the part by id', async () => {
       deleteOne.mockResolvedValue(undefined);

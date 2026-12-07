@@ -16,6 +16,7 @@ import { normalizeNumber } from '../common/normalize-part-number.js';
 import { AdminPartDto } from './dto/admin-part.dto.js';
 import { UpdatePartDto } from './dto/update-part.dto.js';
 import { CreatePartDto } from './dto/create-part.dto.js';
+import { AdminPartsQueryDto } from './dto/admin-parts-query.dto.js';
 
 const partInclude = {
   category: true,
@@ -167,6 +168,11 @@ export class PartsService {
     ]);
 
     return { items: parts.map((part) => reshape(part)), total, page, pageSize };
+  }
+
+  // the admin list: the public search, but without q it is the whole list
+  async getPartsForAdmin(query: AdminPartsQueryDto): Promise<PartsPageDto> {
+    return query.q?.trim() ? this.searchParts(query) : this.getParts(query);
   }
 
   async getPart(slug: string): Promise<PartDetailDto> {

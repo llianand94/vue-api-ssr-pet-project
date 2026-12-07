@@ -9,6 +9,7 @@ import {
   ParseIntPipe,
   Patch,
   Post,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import {
@@ -31,6 +32,8 @@ import { PartsService } from './parts.service.js';
 import { AdminPartDto } from './dto/admin-part.dto.js';
 import { UpdatePartDto } from './dto/update-part.dto.js';
 import { CreatePartDto } from './dto/create-part.dto.js';
+import { AdminPartsQueryDto } from './dto/admin-parts-query.dto.js';
+import { PartsPageDto } from './dto/parts-page.dto.js';
 
 @ApiTags('admin/parts')
 @ApiCookieAuth()
@@ -41,6 +44,17 @@ import { CreatePartDto } from './dto/create-part.dto.js';
 @Roles(['ADMIN'])
 export class AdminPartsController {
   constructor(private readonly partsService: PartsService) {}
+
+  @Get()
+  @ApiOperation({
+    summary: 'List parts, with search',
+    description:
+      'Paginated. Without q it is the whole list, with q it searches the name, brand, slug and part numbers. The part number shown is the one that matched.',
+  })
+  @ApiOkResponse({ type: PartsPageDto })
+  async getParts(@Query() query: AdminPartsQueryDto): Promise<PartsPageDto> {
+    return this.partsService.getPartsForAdmin(query);
+  }
 
   @Get(':id')
   @ApiOperation({ summary: 'Get the whole part by id, for the edit form' })
