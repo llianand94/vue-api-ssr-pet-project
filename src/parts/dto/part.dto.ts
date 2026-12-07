@@ -18,7 +18,8 @@ export class PartDto {
 
   @ApiProperty({
     description:
-      'Main part number as printed, with spaces and dashes: the first of the part numbers',
+      'Part number as printed, with spaces and dashes: the first of the part numbers. ' +
+      'In search results it is the number that matched the query (the first one if the part was found by name)',
     example: '0 986 494 105',
   })
   partNumber!: string;

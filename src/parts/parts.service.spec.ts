@@ -67,6 +67,44 @@ describe('reshape', () => {
     expect(reshape(publicPartRow({ partNumbers: [] })).partNumber).toBe('');
   });
 
+  describe('in search results (with the normalized query)', () => {
+    const twoNumbers = {
+      partNumbers: [
+        {
+          id: 1,
+          number: '0 986 494 105',
+          numberNormalized: '0986494105',
+          partId: 1,
+        },
+        { id: 2, number: 'W 712/95', numberNormalized: 'W71295', partId: 1 },
+      ],
+    };
+
+    it('shows the number that matched, not the first one', () => {
+      expect(reshape(publicPartRow(twoNumbers), 'W712').partNumber).toBe(
+        'W 712/95',
+      );
+    });
+
+    it('matches inside a number, not only at its start', () => {
+      expect(reshape(publicPartRow(twoNumbers), '1295').partNumber).toBe(
+        'W 712/95',
+      );
+    });
+
+    it('shows the first number when none matched (found by name)', () => {
+      expect(reshape(publicPartRow(twoNumbers), 'BRAKE').partNumber).toBe(
+        '0 986 494 105',
+      );
+    });
+
+    it('shows the first number without a query', () => {
+      expect(reshape(publicPartRow(twoNumbers)).partNumber).toBe(
+        '0 986 494 105',
+      );
+    });
+  });
+
   it('does not leak extra columns', () => {
     const result = reshape(publicPartRow());
     expect(result).not.toHaveProperty('categoryId');
@@ -588,7 +626,7 @@ describe('PartsService', () => {
   describe('searchParts', () => {
     // the OR block that every non-empty search must produce
     const orFor = (nq: string, name: string) => [
-      { partNumbers: { some: { numberNormalized: { startsWith: nq } } } },
+      { partNumbers: { some: { numberNormalized: { contains: nq } } } },
       { name: { contains: name } },
     ];
 
@@ -618,7 +656,7 @@ describe('PartsService', () => {
     });
 
     describe('matching', () => {
-      it('looks for a part number prefix OR a name', async () => {
+      it('looks for a part number fragment OR a name', async () => {
         await service.searchParts({ q: 'oil' });
 
         expect(findMany).toHaveBeenCalledWith(
@@ -756,14 +794,14 @@ describe('PartsService', () => {
         });
       });
 
-      it('loads the category and only the first part number', async () => {
+      it('loads the category and all part numbers, to show the matching one', async () => {
         await service.searchParts({ q: 'oil' });
 
         expect(findMany).toHaveBeenCalledWith(
           expect.objectContaining({
             include: {
               category: true,
-              partNumbers: { take: 1, orderBy: { id: 'asc' } },
+              partNumbers: { orderBy: { id: 'asc' } },
             },
           }),
         );

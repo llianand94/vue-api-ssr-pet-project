@@ -24,15 +24,20 @@ const partInclude = {
 
 export type PartRow = Prisma.PartGetPayload<{ include: typeof partInclude }>;
 
-export function reshape(p: PartRow): PartDto {
+// nq: the normalized search query. In search results the number shown is the one
+// that matched, so the user sees why the part was found; otherwise the first one
+export function reshape(p: PartRow, nq?: string): PartDto {
   const { id, slug, name, brand, partNumbers, price, description } = p;
+  const shown =
+    (nq && partNumbers.find((n) => n.numberNormalized.includes(nq))) ||
+    partNumbers[0];
   return {
     id,
     slug,
     name,
     brand,
     description,
-    partNumber: partNumbers[0]?.number ?? '',
+    partNumber: shown?.number ?? '',
     price: price === null ? price : Number(price),
     categorySlug: p.category.slug,
   };
@@ -161,7 +166,7 @@ export class PartsService {
       this.prisma.part.count({ where }),
     ]);
 
-    return { items: parts.map(reshape), total, page, pageSize };
+    return { items: parts.map((part) => reshape(part)), total, page, pageSize };
   }
 
   async getPart(slug: string): Promise<PartDetailDto> {
@@ -263,13 +268,13 @@ export class PartsService {
 
     if (!nq) return { items: [], total: 0, page, pageSize };
 
+    // reshape applies the same rule (includes) to pick the number to show
+    const numberMatch = { numberNormalized: { contains: nq } };
     const where = {
       ...composePartsWhere({ make, model, vehicleId, category }),
       OR: [
         {
-          partNumbers: {
-            some: { numberNormalized: { startsWith: nq } },
-          },
+          partNumbers: { some: numberMatch },
         },
         { name: { contains: q.trim() } },
       ],
@@ -277,7 +282,7 @@ export class PartsService {
     const [parts, total] = await this.prisma.$transaction([
       this.prisma.part.findMany({
         where,
-        include: partInclude,
+        include: partDetailInclude,
         take: pageSize,
         skip: (page - 1) * pageSize,
         orderBy: { id: 'asc' },
@@ -285,7 +290,12 @@ export class PartsService {
       this.prisma.part.count({ where }),
     ]);
 
-    return { items: parts.map(reshape), total, page, pageSize };
+    return {
+      items: parts.map((part) => reshape(part, nq)),
+      total,
+      page,
+      pageSize,
+    };
   }
 
   async getSlugs(): Promise<string[]> {
@@ -298,7 +308,7 @@ export class PartsService {
 
   async deletePart(id: number): Promise<void> {
     try {
-      await this.prisma.part.delete({ where: { id }})
+      await this.prisma.part.delete({ where: { id } });
     } catch (error) {
       mapPrismaError(error);
     }
