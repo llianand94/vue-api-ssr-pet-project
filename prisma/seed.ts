@@ -4,6 +4,7 @@ import { databaseConfig } from '../src/prisma/database-config.js';
 import { normalizeNumber } from '../src/common/normalize-part-number.js';
 import { PrismaClient } from '../src/generated/prisma/client.js';
 import argon2 from "argon2";
+import { buildSeedUsers } from './seed-users.js';
 
 const adapter = new PrismaMariaDb(databaseConfig((key) => process.env[key]));
 const prisma = new PrismaClient({ adapter });
@@ -122,10 +123,9 @@ const MOCK_PARTS: Part[] = [
 
 const ALL_PARTS: Part[] = [...MOCK_PARTS, ...GENERATED];
 
-const users = [                                                                 
-  { email: "admin@example.com", password: "12345", role: "ADMIN" as const },
-  { email: "user@example.com", password: "12345", role: "USER" as const },
-];
+// passwords come from the environment (see seed-users.ts). It runs before main(), so a
+// missing password stops the seed before it clears any table
+const users = buildSeedUsers((key) => process.env[key]);
 
 async function main () {
   // 1 clear the tables in reverse order of dependencies (children first),
