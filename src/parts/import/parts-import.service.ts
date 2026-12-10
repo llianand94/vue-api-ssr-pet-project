@@ -1,8 +1,8 @@
-import { HttpException, Injectable } from '@nestjs/common';
+import { BadRequestException, HttpException, Injectable } from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { PrismaService } from '../../prisma/prisma.service.js';
-import { PartsService } from '../parts.service.js';
+import { fillPartNumbers, PartsService } from '../parts.service.js';
 import { CreatePartDto } from '../dto/create-part.dto.js';
 import { ImportResultDto } from '../dto/import-result.dto.js';
 import { toImportedPart, vehicleKey } from './import-row.js';
@@ -16,9 +16,9 @@ export class PartsImportService {
   ) {}
 
   async importCsv(text: string): Promise<ImportResultDto> {
-    const { columns, records } = parseImportCsv(text);
+    const { columns, rows } = parseImportCsv(text);
 
-    const slugs = records.map((r) => r.slug).filter(Boolean);
+    const slugs = rows.map(({ record }) => record.slug).filter(Boolean);
     const [categories, vehicles, existing] = await Promise.all([
       this.prisma.category.findMany({ select: { id: true, slug: true } }),
       this.prisma.vehicle.findMany({
@@ -44,30 +44,34 @@ export class PartsImportService {
     const result: ImportResultDto = { created: 0, updated: 0, errors: [] };
     const seen = new Set<string>();
 
-    for (const [index, record] of records.entries()) {
-      // the row number a person sees in a spreadsheet: the header is row 1
-      const row = index + 2;
-      const fail = (message: string) => result.errors.push({ row, message });
-
+    for (const { row, record } of rows) {
       const mapped = toImportedPart(record, columns, lookups);
-      if (mapped.error !== undefined) {
-        fail(mapped.error);
-        continue;
-      }
-
       const dto = plainToInstance(CreatePartDto, mapped.part);
-      const problems = await validate(dto);
-      if (problems.length) {
-        fail(
-          problems
-            .flatMap((p) => Object.values(p.constraints ?? {}))
-            .join('; '),
-        );
-        continue;
+
+      // every problem of the row is reported, not only the first one
+      const problems = [...mapped.errors];
+      const invalid = new Set<string>();
+      for (const problem of await validate(dto)) {
+        // the cell of this field already has its own, clearer error
+        if (mapped.failed.includes(problem.property)) continue;
+        invalid.add(problem.property);
+        problems.push(...Object.values(problem.constraints ?? {}));
+      }
+      // the rules that live in the service: part numbers that are empty or repeat
+      if (dto.partNumbers && !invalid.has('partNumbers')) {
+        try {
+          fillPartNumbers(dto.partNumbers);
+        } catch (error) {
+          if (!(error instanceof BadRequestException)) throw error;
+          problems.push(error.message);
+        }
+      }
+      if (seen.has(dto.slug)) {
+        problems.push(`Slug "${dto.slug}" is repeated in the file`);
       }
 
-      if (seen.has(dto.slug)) {
-        fail(`Slug "${dto.slug}" is repeated in the file`);
+      if (problems.length) {
+        result.errors.push({ row, message: problems.join('; ') });
         continue;
       }
       seen.add(dto.slug);
@@ -84,7 +88,7 @@ export class PartsImportService {
       } catch (error) {
         // a rule of the part (409, 400, 404): this row only. Anything else is a bug
         if (!(error instanceof HttpException)) throw error;
-        fail(error.message);
+        result.errors.push({ row, message: error.message });
       }
     }
 

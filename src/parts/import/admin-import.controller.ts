@@ -23,7 +23,7 @@ import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../../auth/guards/roles.guard.js';
 import { Roles } from '../../auth/decorators/roles.decorator.js';
 import { ImportResultDto } from '../dto/import-result.dto.js';
-import { MAX_IMPORT_BYTES } from './parse-import-csv.js';
+import { decodeUtf8, MAX_IMPORT_BYTES } from './parse-import-csv.js';
 import { PartsImportService } from './parts-import.service.js';
 
 // the only part of multer's file that is used (memory storage keeps the bytes)
@@ -69,6 +69,6 @@ export class AdminImportController {
     if (!file) {
       throw new BadRequestException('Attach a CSV file in the "file" field');
     }
-    return this.importService.importCsv(file.buffer.toString('utf8'));
+    return this.importService.importCsv(decodeUtf8(file.buffer));
   }
 }

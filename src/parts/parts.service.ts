@@ -146,7 +146,7 @@ function mapPrismaError(error: any): never {
 
 // rows for the part_number table; rejects numbers that are empty or repeat
 // each other once normalized ("0 986-494 105" and "0986494105" are one number)
-function fillPartNumbers(partNumbers: string[]) {
+export function fillPartNumbers(partNumbers: string[]) {
   const rows = partNumbers.map((number) => ({
     number,
     numberNormalized: normalizeNumber(number),

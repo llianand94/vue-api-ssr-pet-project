@@ -115,7 +115,7 @@ describe('the CSV examples', () => {
     expect(create).not.toHaveBeenCalled();
   });
 
-  it('parts-import-with-errors.csv reports six rows and imports the two good ones', async () => {
+  it('parts-import-with-errors.csv reports seven rows and imports the two good ones', async () => {
     const result = await service.importCsv(
       read('parts-import-with-errors.csv'),
     );
@@ -128,6 +128,10 @@ describe('the CSV examples', () => {
       [6, 'Duplicate part numbers'],
       [7, expect.stringMatching(/name should not be empty/)],
       [8, 'Slug "spark-plug-ngk-iridium" is repeated in the file'],
+      [
+        10,
+        'Unknown category "exhaust"; price must be a number like 49.90, got "1,5"',
+      ],
     ]);
   });
 });

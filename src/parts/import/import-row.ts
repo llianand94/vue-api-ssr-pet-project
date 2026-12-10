@@ -18,9 +18,14 @@ export const vehicleKey = (v: {
 // what a CreatePartDto is made of; the rules are checked later by class-validator
 export type ImportedPart = Record<string, unknown>;
 
-export type RowResult =
-  | { part: ImportedPart; error?: undefined }
-  | { part?: undefined; error: string };
+export interface RowResult {
+  // the fields that could be read; the rules are checked later by class-validator
+  part: ImportedPart;
+  // every problem of the cells, not only the first one
+  errors: string[];
+  // fields of the part that could not be read: their cells already have an error
+  failed: string[];
+}
 
 const list = (cell: string) =>
   cell === '' ? [] : cell.split('|').map((item) => item.trim());
@@ -39,16 +44,20 @@ export function toImportedPart(
     brand: record.brand,
     description: record.description,
   };
+  const errors: string[] = [];
+  const failed: string[] = [];
 
   const categoryId = lookups.categories.get(record.category.toLowerCase());
   if (categoryId === undefined) {
-    return {
-      error: record.category
+    errors.push(
+      record.category
         ? `Unknown category "${record.category}"`
         : 'category is required',
-    };
+    );
+    failed.push('categoryId');
+  } else {
+    part.categoryId = categoryId;
   }
-  part.categoryId = categoryId;
 
   if (columns.includes('price')) {
     if (record.price === '') {
@@ -56,9 +65,8 @@ export function toImportedPart(
     } else if (/^\d+(\.\d+)?$/.test(record.price)) {
       part.price = Number(record.price);
     } else {
-      return {
-        error: `price must be a number like 49.90, got "${record.price}"`,
-      };
+      errors.push(`price must be a number like 49.90, got "${record.price}"`);
+      failed.push('price');
     }
   }
 
@@ -71,10 +79,12 @@ export function toImportedPart(
     const ids = keys.map((key) => lookups.vehicles.get(key.toLowerCase()));
     const unknown = keys.filter((_, i) => ids[i] === undefined);
     if (unknown.length) {
-      return { error: `Unknown vehicle: ${unknown.join(', ')}` };
+      errors.push(`Unknown vehicle: ${unknown.join(', ')}`);
+      failed.push('vehicleIds');
+    } else {
+      part.vehicleIds = ids as number[];
     }
-    part.vehicleIds = ids as number[];
   }
 
-  return { part };
+  return { part, errors, failed };
 }

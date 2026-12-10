@@ -60,7 +60,43 @@ describe('toImportedPart', () => {
         partNumbers: ['0 986 494 105', '1302-7541'],
         vehicleIds: [3, 5],
       },
+      errors: [],
+      failed: [],
     });
+  });
+
+  it('reports every problem of the row, not only the first one', () => {
+    const result = toImportedPart(
+      record({
+        category: 'tyres',
+        price: '49,90',
+        vehicles: 'audi:a4:B9:35tdi',
+      }),
+      allColumns,
+      lookups,
+    );
+
+    expect(result.errors).toEqual([
+      'Unknown category "tyres"',
+      'price must be a number like 49.90, got "49,90"',
+      'Unknown vehicle: audi:a4:B9:35tdi',
+    ]);
+    expect(result.failed).toEqual(['categoryId', 'price', 'vehicleIds']);
+  });
+
+  it('still reads the cells that are fine, next to a bad one', () => {
+    const { part } = toImportedPart(
+      record({ category: 'tyres' }),
+      allColumns,
+      lookups,
+    );
+
+    expect(part).toMatchObject({
+      slug: 'brake-pads-bosch',
+      price: 49.9,
+      vehicleIds: [3, 5],
+    });
+    expect(part).not.toHaveProperty('categoryId');
   });
 
   describe('price', () => {
@@ -77,7 +113,10 @@ describe('toImportedPart', () => {
     it.each(['49,90', 'abc', '-5', '1e3'])('is an error for "%s"', (price) => {
       const result = toImportedPart(record({ price }), allColumns, lookups);
 
-      expect(result.error).toMatch(/price must be a number/);
+      expect(result.errors).toEqual([
+        expect.stringMatching(/price must be a number/),
+      ]);
+      expect(result.failed).toEqual(['price']);
     });
   });
 
@@ -127,16 +166,20 @@ describe('toImportedPart', () => {
     });
 
     it('is an error when unknown', () => {
-      expect(
-        toImportedPart(record({ category: 'tyres' }), allColumns, lookups)
-          .error,
-      ).toBe('Unknown category "tyres"');
+      const result = toImportedPart(
+        record({ category: 'tyres' }),
+        allColumns,
+        lookups,
+      );
+
+      expect(result.errors).toEqual(['Unknown category "tyres"']);
+      expect(result.failed).toEqual(['categoryId']);
     });
 
     it('is an error when empty', () => {
       expect(
-        toImportedPart(record({ category: '' }), allColumns, lookups).error,
-      ).toBe('category is required');
+        toImportedPart(record({ category: '' }), allColumns, lookups).errors,
+      ).toEqual(['category is required']);
     });
   });
 
@@ -158,9 +201,10 @@ describe('toImportedPart', () => {
         lookups,
       );
 
-      expect(result.error).toBe(
+      expect(result.errors).toEqual([
         'Unknown vehicle: audi:a4:B9:35tdi, vw:golf:8:1.5',
-      );
+      ]);
+      expect(result.failed).toEqual(['vehicleIds']);
     });
   });
 });

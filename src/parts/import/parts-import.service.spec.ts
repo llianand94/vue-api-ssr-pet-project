@@ -107,6 +107,66 @@ describe('PartsImportService', () => {
       expect(result.errors[0].message).toMatch(/name/);
     });
 
+    it('reports every problem of one row, joined by a semicolon', async () => {
+      const result = await service.importCsv(
+        `${header}\n${line('a', ',Bosch,Front pads,tyres,49.90,0 986-494 105|0986494105')}\n`,
+      );
+
+      expect(result.created).toBe(0);
+      expect(result.errors).toHaveLength(1);
+      const { row, message } = result.errors[0];
+      expect(row).toBe(2);
+      expect(message.split('; ')).toEqual([
+        'Unknown category "tyres"',
+        expect.stringMatching(/name should not be empty/),
+        'Duplicate part numbers',
+      ]);
+    });
+
+    it('does not repeat an error: a bad price is one message', async () => {
+      const result = await service.importCsv(
+        `${header}\n${line('a', 'Pads,Bosch,Front pads,brakes,"49,90",1')}\n`,
+      );
+
+      expect(result.errors[0].message).toBe(
+        'price must be a number like 49.90, got "49,90"',
+      );
+    });
+
+    it('shows a repeated slug next to the other problems of that row', async () => {
+      const result = await service.importCsv(
+        `${header}\n${line('a')}\n${line('a', 'Pads,Bosch,Front pads,tyres,49.90,1')}\n`,
+      );
+
+      expect(result.errors).toEqual([
+        {
+          row: 3,
+          message: 'Unknown category "tyres"; Slug "a" is repeated in the file',
+        },
+      ]);
+    });
+
+    it('a row with errors does not take its slug away from a later good row', async () => {
+      const result = await service.importCsv(
+        `${header}\n${line('a', 'Pads,Bosch,Front pads,tyres,49.90,1')}\n${line('a')}\n`,
+      );
+
+      expect(result.created).toBe(1);
+      expect(result.errors).toHaveLength(1);
+      expect(result.errors[0].row).toBe(2);
+    });
+
+    it('numbers the rows like a spreadsheet, empty lines included', async () => {
+      const result = await service.importCsv(
+        `${header}\n\n${line('a')}\n,,,,,,\n${line('b', 'Pads,Bosch,Front pads,tyres,49.90,1')}\n`,
+      );
+
+      expect(result.created).toBe(1);
+      expect(result.errors).toEqual([
+        { row: 5, message: 'Unknown category "tyres"' },
+      ]);
+    });
+
     it('reports a slug that is repeated in the file, and imports the first one', async () => {
       const result = await service.importCsv(
         `${header}\n${line('a')}\n${line('a')}\n`,

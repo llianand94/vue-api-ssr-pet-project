@@ -538,6 +538,50 @@ describe('API (e2e)', () => {
         .expect(400);
     });
 
+    it('answers 413 for a file over 2 MB and takes a file of exactly 2 MB', async () => {
+      const cookie = await login(users.admin.email);
+      const padded = (size: number) =>
+        Buffer.concat([csv(row('a')), Buffer.alloc(size - csv(row('a')).length, '\n')]);
+
+      await request(app.getHttpServer())
+        .post('/api/admin/import')
+        .set('Cookie', cookie)
+        .attach('file', padded(2 * 1024 * 1024 + 1), 'big.csv')
+        .expect(413);
+      await request(app.getHttpServer())
+        .post('/api/admin/import')
+        .set('Cookie', cookie)
+        .attach('file', padded(2 * 1024 * 1024), 'edge.csv')
+        .expect(200);
+    });
+
+    it('answers 400 when the file is in the wrong field', async () => {
+      const cookie = await login(users.admin.email);
+      await request(app.getHttpServer())
+        .post('/api/admin/import')
+        .set('Cookie', cookie)
+        .attach('document', csv(row('a')), 'parts.csv')
+        .expect(400);
+      expect(createPart).not.toHaveBeenCalled();
+    });
+
+    it('answers 400 for a file that is not UTF-8', async () => {
+      const cookie = await login(users.admin.email);
+      const windows1251 = Buffer.concat([
+        Buffer.from(`${header}\na,`),
+        Buffer.from([0xca, 0xee, 0xeb, 0xee, 0xe4, 0xea, 0xe8]),
+        Buffer.from(',Bosch,Pads,brakes,1'),
+      ]);
+      const res = await request(app.getHttpServer())
+        .post('/api/admin/import')
+        .set('Cookie', cookie)
+        .attach('file', windows1251, 'parts.csv')
+        .expect(400);
+
+      expect(res.body.message).toBe('The file must be UTF-8 text');
+      expect(createPart).not.toHaveBeenCalled();
+    });
+
     it('answers 400 and writes nothing for a wrong header', async () => {
       const cookie = await login(users.admin.email);
       const res = await request(app.getHttpServer())
