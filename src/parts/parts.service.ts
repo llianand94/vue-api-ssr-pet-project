@@ -4,6 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { PartsQueryDto } from './dto/parts-query.dto.js';
 import { normalizeLimit, parsePage } from './config/index.js';
@@ -174,7 +175,16 @@ export function fillPartNumbers(partNumbers: string[]) {
 
 @Injectable()
 export class PartsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly config: ConfigService,
+  ) {}
+
+  // SEARCH_FULLTEXT=false turns the MATCH ... AGAINST part of the search off, for
+  // databases that do not support it (TiDB). Search by number, name, brand and slug stays.
+  private get fullTextEnabled(): boolean {
+    return this.config.get('SEARCH_FULLTEXT') !== 'false';
+  }
 
   async getParts({
     category,
@@ -369,7 +379,7 @@ export class PartsService {
     const slugText = text.toLowerCase().replace(/\s+/g, '-');
     // words of the text in any order, in the name or the description (FULLTEXT index);
     // the "contains" conditions below keep fragments of a word and part numbers working
-    const ft = fullTextQuery(text);
+    const ft = this.fullTextEnabled ? fullTextQuery(text) : '';
     const ftIds = ft ? await this.fullTextIds(ft) : [];
     const where = {
       ...composePartsWhere({ make, model, vehicleId, category, missing }),

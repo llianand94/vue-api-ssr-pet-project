@@ -1,4 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { ConfigService } from '@nestjs/config';
 import {
   AdminPartRow,
   PartRow,
@@ -129,6 +130,7 @@ describe('PartsService', () => {
   const $transaction = vi.fn();
   const $queryRaw = vi.fn();
   const categoryFindMany = vi.fn();
+  const configGet = vi.fn();
 
   beforeEach(async () => {
     // reset all mocks
@@ -142,12 +144,14 @@ describe('PartsService', () => {
     $queryRaw.mockReset();
     $queryRaw.mockResolvedValue([]);
     categoryFindMany.mockReset();
+    configGet.mockReset();
     // default state for getParts
     $transaction.mockResolvedValue([[publicPartRow()], 17]);
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         PartsService,
+        { provide: ConfigService, useValue: { get: configGet } },
         {
           provide: PrismaService,
           useValue: {
@@ -742,6 +746,17 @@ describe('PartsService', () => {
         await service.searchParts({ q: 'the' });
 
         expect($queryRaw).not.toHaveBeenCalled();
+      });
+
+      it('skips the index and the relevance order when SEARCH_FULLTEXT is false', async () => {
+        configGet.mockReturnValue('false');
+
+        await service.searchParts({ q: 'brake pads' });
+
+        const args = findMany.mock.calls[0][0];
+        expect($queryRaw).not.toHaveBeenCalled();
+        expect(args.where.OR).toHaveLength(4);
+        expect(args.orderBy).toEqual({ id: 'asc' });
       });
     });
 

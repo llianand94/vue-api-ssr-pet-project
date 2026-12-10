@@ -68,7 +68,7 @@ describe('the CSV examples', () => {
     };
     service = new PartsImportService(
       prisma as never,
-      new PartsService(prisma as never),
+      new PartsService(prisma as never, { get: () => undefined } as never),
     );
   });
 
