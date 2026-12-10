@@ -132,5 +132,5 @@ npm run lint
 - [x] Admin: list, create, edit, delete parts
 - [x] CSV import of parts (`POST /api/admin/import`)
 - [x] Full-text search by name and description
-- [ ] Rate limiting on login
+- [x] Rate limiting on login
 - [ ] Dockerfile for the API, CI
