@@ -1,24 +1,46 @@
 # parts-api
 
-REST API for an auto parts catalog with search by part number and by text. Backend for [parts-web](https://github.com/lliana94/vue-ssr-pet-project).
+REST API for an auto parts catalog: browse by category and vehicle, search by part number or text, and manage parts through a protected admin API. Backend for [parts-web](https://github.com/lliana94/vue-ssr-pet-project).
 
-**Stack:** NestJS, MySQL 8.4, Prisma.
+**Stack:** NestJS 12 (ESM), TypeScript, Prisma 7, MySQL 8.4 (Docker), JWT in an httpOnly cookie, Swagger, Vitest.
+
+## Features
+
+- **Catalog:** categories, vehicles (make, model, generation, engine) and parts with fitment, i.e. which vehicles a part fits.
+- **Search** by part number and by text. Numbers are matched ignoring case, spaces, dashes, slashes and dots: `w712` finds `W 712/95`. The result shows the part number that matched.
+- **Admin API:** list with search and paging, create, edit and delete parts together with their part numbers and fitment, all in one transaction.
+- **Auth:** login with an argon2-hashed password, JWT in an httpOnly cookie, role check (`ADMIN`). The role is read from the database on every request, so a demoted or deleted user loses access at once.
+- **Swagger** docs generated from the code.
+- **Tests:** unit tests for services, guards and DTOs; e2e tests of the whole HTTP stack with a fake database.
 
 ## Setup
 
 ```bash
 npm install
-cp .env.example .env        # then fill in the passwords
+cp .env.example .env        # then fill in the passwords and JWT_SECRET
 docker compose up -d        # MySQL on localhost:3307
 npx prisma generate         # the client is generated, not committed
 npx prisma migrate deploy   # create the tables
-npx prisma db seed          # demo data: 4 categories, 8 vehicles, 17 parts
+npx prisma db seed          # demo data: categories, vehicles, parts, two users
 npm run start:dev           # http://localhost:3000
 ```
 
+Swagger UI: http://localhost:3000/docs
+
+**Demo accounts** (created by the seed, development only):
+
+| Email               | Password | Role    |
+| ------------------- | -------- | ------- |
+| `admin@example.com` | `12345`  | `ADMIN` |
+| `user@example.com`  | `12345`  | `USER`  |
+
+Do not use these passwords outside local development.
+
 ## API
 
-All routes are under `/api`. Interactive docs (Swagger): http://localhost:3000/docs
+All routes are under `/api`.
+
+### Public
 
 | Route                                  | Description                                                           |
 | -------------------------------------- | --------------------------------------------------------------------- |
@@ -27,31 +49,78 @@ All routes are under `/api`. Interactive docs (Swagger): http://localhost:3000/d
 | `GET /api/vehicles/makes/:make/models` | Models of a make                                                      |
 | `GET /api/vehicles?make=&model=`       | Generations and engines                                               |
 | `GET /api/parts`                       | Parts list: `category`, `make`, `model`, `vehicleId`, `page`, `limit` |
-| `GET /api/parts/search?q=`             | Search by part number prefix or by name, same filters as the list     |
-| `GET /api/parts/:slug`                 | One part, `404` if it does not exist                                  |
+| `GET /api/parts/search?q=`             | Search by part number, name, brand or slug, same filters as the list  |
+| `GET /api/parts/slugs`                 | All slugs (for the sitemap)                                           |
+| `GET /api/parts/:slug`                 | One part with all its part numbers, `404` if it does not exist        |
 
 List and search return `{ items, total, page, pageSize }`. Allowed page sizes are 2, 6, 12 and 24.
 
-Part numbers are matched ignoring case, spaces, dashes, slashes and dots: `w712` finds `W 712/95`.
+### Auth
+
+| Route                   | Description                                                                     |
+| ----------------------- | ------------------------------------------------------------------------------- |
+| `POST /api/auth/login`  | `{ email, password }`, sets the `access_token` cookie, `401` on bad credentials |
+| `GET /api/auth/me`      | The current admin, `401` without a valid cookie, `403` for a non-admin          |
+| `POST /api/auth/logout` | Clears the cookie, `204`                                                        |
+
+### Admin (cookie required, role `ADMIN`)
+
+| Route                         | Description                                                                        |
+| ----------------------------- | ---------------------------------------------------------------------------------- |
+| `GET /api/admin/parts`        | Paged list; with `q` it searches name, brand, slug and part numbers                |
+| `GET /api/admin/parts/:id`    | The whole part for the edit form (part numbers, vehicles)                          |
+| `POST /api/admin/parts`       | Create a part, `409` if the slug is taken, `400` on unknown category or vehicle    |
+| `PATCH /api/admin/parts/:id`  | Send only the changed fields; `vehicleIds` and `partNumbers` replace the whole set |
+| `DELETE /api/admin/parts/:id` | Delete a part with its part numbers and fitment, `204`                             |
+
+Without a cookie these routes return `401`, with the `USER` role `403`.
 
 ## Configuration
 
-Everything is set in `.env`, see `.env.example` for the full list. Two things worth knowing:
+Everything is set in `.env`, see `.env.example` for the full list. Things worth knowing:
 
 - `MIGRATE_DATABASE_URL` is used only by the Prisma CLI (migrations, root user). The running API uses the limited `DATABASE_*` user.
-- `CORS_ORIGINS` is a comma separated list of browser origins allowed to call the API, for example the frontend at `http://localhost:5173`.
+- `CORS_ORIGINS` is a comma separated list of browser origins allowed to call the API (with credentials), for example the frontend at `http://localhost:5173`.
+- `JWT_SECRET` signs the tokens. Generate it with `openssl rand -base64 48`.
+
+## Design notes
+
+- **Cookie, not `localStorage`.** The token is in an httpOnly, `SameSite=Lax` cookie (`secure` in production), so scripts cannot read it. It works when the frontend and the API are on the same site, for example behind one domain or a proxy.
+- **Two guards.** `JwtAuthGuard` answers "who are you" (`401`), `RolesGuard` answers "are you allowed" (`403`, `@Roles(['ADMIN'])`). Passport is not used on purpose: there is one login method, so a short guard on top of `@nestjs/jwt` is enough.
+- **Search by a normalized number.** Each part number is stored twice: as written (`0 986 494 105`) and normalized (`0986494105`). The query is normalized the same way.
+- **Validation.** DTOs with `class-validator`, `whitelist: true`, so unknown properties are dropped. Limits match the column sizes in MySQL.
+- **Prisma errors become HTTP errors** (`P2002` to `409`, `P2025` to `404`, `P2003` to `400`) instead of a plain `500`.
+
+## Project structure
+
+```
+src/
+  auth/         login, guards, @Roles decorator
+  parts/        public and admin controllers, service, DTOs
+  vehicles/     makes, models, generations
+  categories/
+  prisma/       PrismaService and the database config
+  common/       part number normalization, shared types
+prisma/         schema, migrations, seed
+test/           e2e tests
+```
 
 ## Tests
 
 ```bash
 npm run test       # unit tests
 npm run test:e2e   # HTTP stack with a fake database, no Docker needed
+npm run lint
 ```
 
 ## Roadmap
 
 - [x] MySQL in Docker, schema, migrations, seed
 - [x] Catalog and search endpoints, Swagger
+- [x] Connect the frontend
+- [x] Auth: login, cookie, roles
+- [x] Admin: list, create, edit, delete parts
+- [ ] CSV import of parts (`POST /api/admin/import`)
 - [ ] Full-text search by name and description
-- [ ] Connect the frontend
-- [ ] Dockerfile for the API
+- [ ] Rate limiting on login
+- [ ] Dockerfile for the API, CI
