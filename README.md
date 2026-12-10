@@ -9,7 +9,7 @@ REST API for an auto parts catalog: browse by category and vehicle, search by pa
 - **Catalog:** categories, vehicles (make, model, generation, engine) and parts with fitment, i.e. which vehicles a part fits.
 - **Search** by part number and by text. Numbers are matched ignoring case, spaces, dashes, slashes and dots: `w712` finds `W 712/95`. The result shows the part number that matched.
 - **Admin API:** list with search and paging, create, edit and delete parts together with their part numbers and fitment, all in one transaction.
-- **Auth:** login with an argon2-hashed password, JWT in an httpOnly cookie, role check (`ADMIN`). The role is read from the database on every request, so a demoted or deleted user loses access at once.
+- **Auth:** login with an argon2-hashed password, JWT in an httpOnly cookie, roles (`ADMIN`, read-only `DEMO`, `USER`). The role is read from the database on every request, so a demoted or deleted user loses access at once.
 - **Swagger** docs generated from the code.
 - **Tests:** unit tests for services, guards and DTOs; e2e tests of the whole HTTP stack with a fake database.
 
@@ -21,20 +21,21 @@ cp .env.example .env        # then fill in the passwords and JWT_SECRET
 docker compose up -d        # MySQL on localhost:3307
 npx prisma generate         # the client is generated, not committed
 npx prisma migrate deploy   # create the tables
-npx prisma db seed          # demo data: categories, vehicles, parts, two users
+npx prisma db seed          # demo data and the users (needs SEED_ADMIN_PASSWORD in .env)
 npm run start:dev           # http://localhost:3000
 ```
 
 Swagger UI: http://localhost:3000/docs
 
-**Demo accounts** (created by the seed, development only):
+**Users.** The seed creates them from `.env`, no password is written in the code, and it stops if `SEED_ADMIN_PASSWORD` is missing:
 
-| Email               | Password | Role    |
-| ------------------- | -------- | ------- |
-| `admin@example.com` | `12345`  | `ADMIN` |
-| `user@example.com`  | `12345`  | `USER`  |
+| Variable                           | Account                                                              |
+| ---------------------------------- | -------------------------------------------------------------------- |
+| `SEED_ADMIN_PASSWORD` (required)   | `admin@example.com`, role `ADMIN`: full access to `/api/admin/**`    |
+| `SEED_DEMO_PASSWORD` (optional)    | `demo@example.com`, role `DEMO`: read-only admin for a public demo   |
+| `SEED_USER_PASSWORD` (optional)    | `user@example.com`, role `USER`: no access to the admin              |
 
-Do not use these passwords outside local development.
+The emails can be changed with `SEED_ADMIN_EMAIL`, `SEED_DEMO_EMAIL` and `SEED_USER_EMAIL`. Use a strong password for the admin; the demo password may be public, but do not reuse it anywhere. The seed clears the parts, part numbers and fitment first, so run it once on a demo database, not again after people have edited data.
 
 ## API
 
@@ -62,10 +63,12 @@ List and search return `{ items, total, page, pageSize }`. Allowed page sizes ar
 | Route                   | Description                                                                     |
 | ----------------------- | ------------------------------------------------------------------------------- |
 | `POST /api/auth/login`  | `{ email, password }`, sets the `access_token` cookie, `401` on bad credentials |
-| `GET /api/auth/me`      | The current admin, `401` without a valid cookie, `403` for a non-admin          |
+| `GET /api/auth/me`      | The current user (`ADMIN` or `DEMO`), `401` without a valid cookie, `403` for a `USER` |
 | `POST /api/auth/logout` | Clears the cookie, `204`                                                        |
 
-### Admin (cookie required, role `ADMIN`)
+### Admin (cookie required)
+
+Role `ADMIN` can do everything. Role `DEMO` can only read: the two `GET` routes for parts and the stats; any change answers `403`.
 
 | Route                         | Description                                                                        |
 | ----------------------------- | ---------------------------------------------------------------------------------- |

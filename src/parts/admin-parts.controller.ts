@@ -41,11 +41,13 @@ import { PartsPageDto } from './dto/parts-page.dto.js';
 @ApiForbiddenResponse({ description: 'Not an admin' })
 @Controller('admin/parts')
 @UseGuards(JwtAuthGuard, RolesGuard)
+// writes are for ADMIN only; the reads below are also open to the read-only DEMO role
 @Roles(['ADMIN'])
 export class AdminPartsController {
   constructor(private readonly partsService: PartsService) {}
 
   @Get()
+  @Roles(['ADMIN', 'DEMO'])
   @ApiOperation({
     summary: 'List parts, with search',
     description:
@@ -57,6 +59,7 @@ export class AdminPartsController {
   }
 
   @Get(':id')
+  @Roles(['ADMIN', 'DEMO'])
   @ApiOperation({ summary: 'Get the whole part by id, for the edit form' })
   @ApiOkResponse({ type: AdminPartDto })
   @ApiNotFoundResponse({ description: 'No part with this id' })

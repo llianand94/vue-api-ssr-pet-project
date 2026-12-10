@@ -78,6 +78,8 @@ model Category {
 enum Role {
   USER
   ADMIN
+  // read-only admin for the public demo: can look, cannot change anything
+  DEMO
 }
 
 model User {

@@ -25,6 +25,7 @@ export class AdminStatsController {
   constructor(private readonly partsService: PartsService) {}
 
   @Get()
+  @Roles(['ADMIN', 'DEMO'])
   @ApiOperation({
     summary: 'Dashboard numbers',
     description:

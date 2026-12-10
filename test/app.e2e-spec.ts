@@ -29,6 +29,7 @@ describe('API (e2e)', () => {
   const users = {
     admin: { id: 1, email: 'admin@test.dev', role: 'ADMIN' },
     user: { id: 2, email: 'user@test.dev', role: 'USER' },
+    demo: { id: 3, email: 'demo@test.dev', role: 'DEMO' },
   };
 
   // logs in through the real endpoint and returns the Set-Cookie header
@@ -593,6 +594,74 @@ describe('API (e2e)', () => {
         .expect(400);
 
       expect(res.body.message).toMatch(/Unknown column: colour/);
+      expect(createPart).not.toHaveBeenCalled();
+    });
+  });
+
+  // the read-only demo account: it can look at the admin, it cannot change anything
+  describe('demo role', () => {
+    let cookie: string[];
+
+    beforeEach(async () => {
+      cookie = await login(users.demo.email);
+      findPart.mockResolvedValue(adminPartRow());
+      transaction.mockReset();
+      transaction.mockResolvedValue([[], 0]);
+      updatePart.mockReset();
+      createPart.mockReset();
+      deletePart.mockReset();
+    });
+
+    it('is a session: /auth/me answers 200 with the DEMO role', async () => {
+      const res = await request(app.getHttpServer())
+        .get('/api/auth/me')
+        .set('Cookie', cookie)
+        .expect(200);
+
+      // the fake database ignores `select`, so only the fields that matter are compared
+      expect(res.body).toMatchObject({ id: users.demo.id, role: 'DEMO' });
+    });
+
+    it('reads the parts list and one part', async () => {
+      await request(app.getHttpServer())
+        .get('/api/admin/parts')
+        .set('Cookie', cookie)
+        .expect(200);
+      await request(app.getHttpServer())
+        .get('/api/admin/parts/1')
+        .set('Cookie', cookie)
+        .expect(200);
+    });
+
+    it('cannot create, update or delete a part: 403 and the database is not touched', async () => {
+      const server = app.getHttpServer();
+      await request(server)
+        .post('/api/admin/parts')
+        .set('Cookie', cookie)
+        .send(createPartDto())
+        .expect(403);
+      await request(server)
+        .patch('/api/admin/parts/1')
+        .set('Cookie', cookie)
+        .send({ name: 'New name' })
+        .expect(403);
+      await request(server)
+        .delete('/api/admin/parts/1')
+        .set('Cookie', cookie)
+        .expect(403);
+
+      expect(createPart).not.toHaveBeenCalled();
+      expect(updatePart).not.toHaveBeenCalled();
+      expect(deletePart).not.toHaveBeenCalled();
+    });
+
+    it('cannot import a CSV: 403', async () => {
+      await request(app.getHttpServer())
+        .post('/api/admin/import')
+        .set('Cookie', cookie)
+        .attach('file', Buffer.from('slug,name\na,A'), 'parts.csv')
+        .expect(403);
+
       expect(createPart).not.toHaveBeenCalled();
     });
   });

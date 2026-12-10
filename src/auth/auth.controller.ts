@@ -49,7 +49,7 @@ export class AuthController {
   }
 
   @Get('me')
-  @Roles(['ADMIN'])
+  @Roles(['ADMIN', 'DEMO'])
   @UseGuards(JwtAuthGuard, RolesGuard)
   async getMe(@Req() request: AuthRequest) {
     return request.user;
