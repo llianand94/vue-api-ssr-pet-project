@@ -49,9 +49,11 @@ All routes are under `/api`.
 | `GET /api/vehicles/makes/:make/models` | Models of a make                                                      |
 | `GET /api/vehicles?make=&model=`       | Generations and engines                                               |
 | `GET /api/parts`                       | Parts list: `category`, `make`, `model`, `vehicleId`, `page`, `limit` |
-| `GET /api/parts/search?q=`             | Search by part number, name, brand or slug, same filters as the list  |
+| `GET /api/parts/search?q=`             | Search by part number, name, description, brand or slug; the best match first |
 | `GET /api/parts/slugs`                 | All slugs (for the sitemap)                                           |
 | `GET /api/parts/:slug`                 | One part with all its part numbers, `404` if it does not exist        |
+
+Search finds fragments of a part number, name, brand or slug (`rake` finds `brake`) and, through the MySQL `FULLTEXT` index, all words of the query in any order in the name or the description (`pads front` finds `Front brake pads`), ranked by relevance. Words of the stop list ("the", "of"…) are ignored.
 
 List and search return `{ items, total, page, pageSize }`. Allowed page sizes are 2, 6, 12 and 24.
 
@@ -123,6 +125,6 @@ npm run lint
 - [x] Auth: login, cookie, roles
 - [x] Admin: list, create, edit, delete parts
 - [x] CSV import of parts (`POST /api/admin/import`)
-- [ ] Full-text search by name and description
+- [x] Full-text search by name and description
 - [ ] Rate limiting on login
 - [ ] Dockerfile for the API, CI

@@ -127,6 +127,7 @@ describe('PartsService', () => {
 
   const count = vi.fn();
   const $transaction = vi.fn();
+  const $queryRaw = vi.fn();
   const categoryFindMany = vi.fn();
 
   beforeEach(async () => {
@@ -138,6 +139,8 @@ describe('PartsService', () => {
     create.mockReset();
     deleteOne.mockReset();
     $transaction.mockReset();
+    $queryRaw.mockReset();
+    $queryRaw.mockResolvedValue([]);
     categoryFindMany.mockReset();
     // default state for getParts
     $transaction.mockResolvedValue([[publicPartRow()], 17]);
@@ -158,6 +161,7 @@ describe('PartsService', () => {
             },
             category: { findMany: categoryFindMany },
             $transaction,
+            $queryRaw,
           },
         },
       ],
@@ -696,6 +700,48 @@ describe('PartsService', () => {
         });
 
         expect(result).toEqual({ items: [], total: 0, page: 3, pageSize: 6 });
+      });
+    });
+
+    describe('full-text search', () => {
+      it('asks the FULLTEXT index for the words, in any order', async () => {
+        await service.searchParts({ q: 'pads brake' });
+
+        expect($queryRaw).toHaveBeenCalledTimes(1);
+        expect($queryRaw.mock.calls[0]).toContain('+pads* +brake*');
+      });
+
+      it('adds the matches to the conditions and puts the best match first', async () => {
+        $queryRaw.mockResolvedValue([{ id: 7 }, { id: 3n }]);
+
+        await service.searchParts({ q: 'brake pads' });
+
+        const args = findMany.mock.calls[0][0];
+        expect(args.where.OR).toContainEqual({ id: { in: [7, 3] } });
+        expect(args.orderBy).toEqual([
+          {
+            _relevance: {
+              fields: ['name', 'description'],
+              search: '+brake* +pads*',
+              sort: 'desc',
+            },
+          },
+          { id: 'asc' },
+        ]);
+      });
+
+      it('keeps the order by id and the plain conditions when nothing matched', async () => {
+        await service.searchParts({ q: 'oil' });
+
+        const args = findMany.mock.calls[0][0];
+        expect(args.where.OR).toHaveLength(4);
+        expect(args.orderBy).toEqual({ id: 'asc' });
+      });
+
+      it('does not ask the index when no usable word is left', async () => {
+        await service.searchParts({ q: 'the' });
+
+        expect($queryRaw).not.toHaveBeenCalled();
       });
     });
 

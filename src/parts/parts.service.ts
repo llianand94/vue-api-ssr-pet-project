@@ -13,12 +13,16 @@ import { Prisma } from '../generated/prisma/client.js';
 import { PartsPageDto } from './dto/parts-page.dto.js';
 import { SearchPartsQueryDto } from './dto/search-parts-query.dto.js';
 import { normalizeNumber } from '../common/normalize-part-number.js';
+import { fullTextQuery } from './full-text.js';
 import { AdminPartDto } from './dto/admin-part.dto.js';
 import { UpdatePartDto } from './dto/update-part.dto.js';
 import { CreatePartDto } from './dto/create-part.dto.js';
 import { AdminPartsQueryDto } from './dto/admin-parts-query.dto.js';
 import { AdminStatsDto } from './dto/admin-stats.dto.js';
 import { missingWhere, type MissingKind } from './missing.js';
+
+// how many full-text matches one search takes into account
+const FULL_TEXT_LIMIT = 1000;
 
 const partInclude = {
   category: true,
@@ -363,6 +367,10 @@ export class PartsService {
     const text = q.trim();
     // slugs are lowercase words joined by dashes: "brake pads" finds brake-pads-bosch
     const slugText = text.toLowerCase().replace(/\s+/g, '-');
+    // words of the text in any order, in the name or the description (FULLTEXT index);
+    // the "contains" conditions below keep fragments of a word and part numbers working
+    const ft = fullTextQuery(text);
+    const ftIds = ft ? await this.fullTextIds(ft) : [];
     const where = {
       ...composePartsWhere({ make, model, vehicleId, category, missing }),
       OR: [
@@ -370,15 +378,30 @@ export class PartsService {
         { name: { contains: text } },
         { brand: { contains: text } },
         { slug: { contains: slugText } },
+        ...(ftIds.length ? [{ id: { in: ftIds } }] : []),
       ],
     };
+    // best full-text match first; parts found only by fragment or number follow by id
+    const orderBy: Prisma.PartOrderByWithRelationInput | Prisma.PartOrderByWithRelationInput[] =
+      ft && ftIds.length
+        ? [
+            {
+              _relevance: {
+                fields: ['name', 'description'],
+                search: ft,
+                sort: 'desc',
+              },
+            },
+            { id: 'asc' },
+          ]
+        : { id: 'asc' };
     const [parts, total] = await this.prisma.$transaction([
       this.prisma.part.findMany({
         where,
         include: partDetailInclude,
         take: pageSize,
         skip: (page - 1) * pageSize,
-        orderBy: { id: 'asc' },
+        orderBy,
       }),
       this.prisma.part.count({ where }),
     ]);
@@ -389,6 +412,16 @@ export class PartsService {
       page,
       pageSize,
     };
+  }
+
+  // ids of the parts whose name and description match; the best ones when there are many
+  private async fullTextIds(query: string): Promise<number[]> {
+    const rows = await this.prisma.$queryRaw<{ id: number | bigint }[]>`
+      SELECT id FROM part
+      WHERE MATCH(name, description) AGAINST (${query} IN BOOLEAN MODE)
+      ORDER BY MATCH(name, description) AGAINST (${query} IN BOOLEAN MODE) DESC
+      LIMIT ${FULL_TEXT_LIMIT}`;
+    return rows.map((row) => Number(row.id));
   }
 
   async getSlugs(): Promise<string[]> {
