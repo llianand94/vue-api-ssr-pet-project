@@ -67,11 +67,13 @@ List and search return `{ items, total, page, pageSize }`. Allowed page sizes ar
 
 | Route                         | Description                                                                        |
 | ----------------------------- | ---------------------------------------------------------------------------------- |
-| `GET /api/admin/parts`        | Paged list; with `q` it searches name, brand, slug and part numbers                |
-| `GET /api/admin/parts/:id`    | The whole part for the edit form (part numbers, vehicles)                          |
+| `GET /api/admin/stats`        | Dashboard data: totals, parts missing a price, numbers, specs or vehicles, per category, recently changed |
+| `GET /api/admin/parts`        | Paged list; `q` searches name, brand, slug and part numbers; `category` and `missing` (`price`, `numbers`, `specs`, `vehicles`) filter |
+| `GET /api/admin/parts/:id`    | The whole part for the edit form (part numbers, specs, vehicles)                          |
 | `POST /api/admin/parts`       | Create a part, `409` if the slug is taken, `400` on unknown category or vehicle    |
-| `PATCH /api/admin/parts/:id`  | Send only the changed fields; `vehicleIds` and `partNumbers` replace the whole set |
+| `PATCH /api/admin/parts/:id`  | Send only the changed fields; `vehicleIds`, `partNumbers` and `specs` replace the whole set |
 | `DELETE /api/admin/parts/:id` | Delete a part with its part numbers and fitment, `204`                             |
+| `POST /api/admin/import`      | Add or update parts from a CSV file                                                |
 
 Without a cookie these routes return `401`, with the `USER` role `403`.
 
@@ -120,7 +122,7 @@ npm run lint
 - [x] Connect the frontend
 - [x] Auth: login, cookie, roles
 - [x] Admin: list, create, edit, delete parts
-- [ ] CSV import of parts (`POST /api/admin/import`)
+- [x] CSV import of parts (`POST /api/admin/import`)
 - [ ] Full-text search by name and description
 - [ ] Rate limiting on login
 - [ ] Dockerfile for the API, CI
