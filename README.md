@@ -8,7 +8,8 @@ REST API for an auto parts catalog: browse by category and vehicle, search by pa
 
 - **Catalog:** categories, vehicles (make, model, generation, engine) and parts with fitment, i.e. which vehicles a part fits.
 - **Search** by part number and by text. Numbers are matched ignoring case, spaces, dashes, slashes and dots: `w712` finds `W 712/95`. The result shows the part number that matched.
-- **Admin API:** list with search and paging, create, edit and delete parts together with their part numbers and fitment, all in one transaction.
+- **Admin API:** list with search and paging, create, edit and delete parts together with their part numbers and fitment; one part is saved in one transaction.
+- **CSV import:** add or update parts in bulk by slug. Each row is saved on its own, a bad row is reported (`row` is the row of your spreadsheet, the header is row 1) and the others are imported. The same file can be uploaded again safely. Sample files and the column rules are in [`examples/`](examples/README.md).
 - **Auth:** login with an argon2-hashed password, JWT in an httpOnly cookie, roles (`ADMIN`, read-only `DEMO`, `USER`). The role is read from the database on every request, so a demoted or deleted user loses access at once.
 - **Swagger** docs generated from the code.
 - **Tests:** unit tests for services, guards and DTOs; e2e tests of the whole HTTP stack with a fake database.
@@ -78,7 +79,7 @@ Role `ADMIN` can do everything. Role `DEMO` can only read: the two `GET` routes 
 | `POST /api/admin/parts`       | Create a part, `409` if the slug is taken, `400` on unknown category or vehicle    |
 | `PATCH /api/admin/parts/:id`  | Send only the changed fields; `vehicleIds`, `partNumbers` and `specs` replace the whole set |
 | `DELETE /api/admin/parts/:id` | Delete a part with its part numbers and fitment, `204`                             |
-| `POST /api/admin/import`      | Add or update parts from a CSV file                                                |
+| `POST /api/admin/import`      | Add or update parts from a CSV file (multipart, field `file`, UTF-8, up to 2 MB and 5000 rows). `ADMIN` only. Answers `{ created, updated, errors: [{ row, message }], stoppedAtRow? }`; `400` for a broken file (unknown or missing column, wrong number of cells, not UTF-8), `413` for a big one |
 
 Without a cookie these routes return `401`, with the `USER` role `403`.
 
