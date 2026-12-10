@@ -127,7 +127,6 @@ describe('PartsService', () => {
   const deleteOne = vi.fn();
 
   const count = vi.fn();
-  const $transaction = vi.fn();
   const $queryRaw = vi.fn();
   const categoryFindMany = vi.fn();
   const configGet = vi.fn();
@@ -140,13 +139,13 @@ describe('PartsService', () => {
     update.mockReset();
     create.mockReset();
     deleteOne.mockReset();
-    $transaction.mockReset();
     $queryRaw.mockReset();
     $queryRaw.mockResolvedValue([]);
     categoryFindMany.mockReset();
     configGet.mockReset();
-    // default state for getParts
-    $transaction.mockResolvedValue([[publicPartRow()], 17]);
+    // default state for the lists: one page of rows and the total
+    findMany.mockResolvedValue([publicPartRow()]);
+    count.mockResolvedValue(17);
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -164,7 +163,6 @@ describe('PartsService', () => {
               delete: deleteOne,
             },
             category: { findMany: categoryFindMany },
-            $transaction,
             $queryRaw,
           },
         },
@@ -938,14 +936,13 @@ describe('PartsService', () => {
   describe('getAdminStats', () => {
     it('shapes counts, all categories and the recent parts', async () => {
       const updatedAt = new Date('2026-12-10T13:47:34.000Z');
-      $transaction.mockResolvedValue([
-        10,
-        1,
-        2,
-        3,
-        4,
-        [{ id: 5, slug: 'oil', name: 'Oil', _count: { parts: 0 } }],
-        [{ id: 9, slug: 'p', name: 'P', brand: 'B', updatedAt }],
+      // the counts are asked in this order: total, price, numbers, specs, vehicles
+      for (const n of [10, 1, 2, 3, 4]) count.mockResolvedValueOnce(n);
+      categoryFindMany.mockResolvedValue([
+        { id: 5, slug: 'oil', name: 'Oil', _count: { parts: 0 } },
+      ]);
+      findMany.mockResolvedValue([
+        { id: 9, slug: 'p', name: 'P', brand: 'B', updatedAt },
       ]);
 
       await expect(service.getAdminStats()).resolves.toEqual({
@@ -964,12 +961,13 @@ describe('PartsService', () => {
       });
     });
 
-    it('counts with the shared missing conditions, in one transaction', async () => {
-      $transaction.mockResolvedValue([0, 0, 0, 0, 0, [], []]);
+    it('counts with the shared missing conditions', async () => {
+      count.mockResolvedValue(0);
+      categoryFindMany.mockResolvedValue([]);
+      findMany.mockResolvedValue([]);
 
       await service.getAdminStats();
 
-      expect($transaction).toHaveBeenCalledTimes(1);
       expect(count.mock.calls.map(([arg]) => arg)).toEqual([
         undefined,
         { where: missingWhere('price') },
@@ -980,7 +978,9 @@ describe('PartsService', () => {
     });
 
     it('lists categories by name and the 5 newest parts', async () => {
-      $transaction.mockResolvedValue([0, 0, 0, 0, 0, [], []]);
+      count.mockResolvedValue(0);
+      categoryFindMany.mockResolvedValue([]);
+      findMany.mockResolvedValue([]);
 
       await service.getAdminStats();
 

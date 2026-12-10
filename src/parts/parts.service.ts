@@ -206,7 +206,7 @@ export class PartsService {
       missing,
     });
 
-    const [parts, total] = await this.prisma.$transaction([
+    const [parts, total] = await Promise.all([
       this.prisma.part.findMany({
         include: partInclude,
         take: pageSize,
@@ -227,8 +227,9 @@ export class PartsService {
 
   // the dashboard: totals, what is incomplete, per-category counts, last edits
   async getAdminStats(): Promise<AdminStatsDto> {
+    // seven independent reads: in parallel they cost one round trip, not seven plus BEGIN/COMMIT
     const [total, price, numbers, specs, vehicles, categories, recent] =
-      await this.prisma.$transaction([
+      await Promise.all([
         this.prisma.part.count(),
         this.prisma.part.count({ where: missingWhere('price') }),
         this.prisma.part.count({ where: missingWhere('numbers') }),
@@ -405,7 +406,8 @@ export class PartsService {
             { id: 'asc' },
           ]
         : { id: 'asc' };
-    const [parts, total] = await this.prisma.$transaction([
+
+    const [parts, total] = await Promise.all([
       this.prisma.part.findMany({
         where,
         include: partDetailInclude,

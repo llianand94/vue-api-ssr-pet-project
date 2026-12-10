@@ -23,7 +23,6 @@ describe('API (e2e)', () => {
   const createPart = vi.fn();
   const deletePart = vi.fn();
   const countParts = vi.fn();
-  const transaction = vi.fn();
   const findVehicles = vi.fn();
 
   const password = 'secret-pass';
@@ -72,7 +71,6 @@ describe('API (e2e)', () => {
           delete: deletePart,
           count: countParts,
         },
-        $transaction: transaction,
         // the full-text part of the search
         $queryRaw: vi.fn().mockResolvedValue([]),
         user: { findUnique: findUser },
@@ -415,13 +413,14 @@ describe('API (e2e)', () => {
     };
 
     beforeEach(() => {
-      transaction.mockReset();
-      transaction.mockResolvedValue([[listed], 1]);
+      findPartSlugs.mockResolvedValue([listed]);
+      countParts.mockReset();
+      countParts.mockResolvedValue(1);
     });
 
     it('answers 401 without a cookie', async () => {
       await request(app.getHttpServer()).get('/api/admin/parts').expect(401);
-      expect(transaction).not.toHaveBeenCalled();
+      expect(findPartSlugs).not.toHaveBeenCalled();
     });
 
     it('answers 403 to a plain user', async () => {
@@ -430,7 +429,7 @@ describe('API (e2e)', () => {
         .get('/api/admin/parts')
         .set('Cookie', cookie)
         .expect(403);
-      expect(transaction).not.toHaveBeenCalled();
+      expect(findPartSlugs).not.toHaveBeenCalled();
     });
 
     it('lists the parts as a page, without q it is not a search', async () => {
@@ -468,7 +467,7 @@ describe('API (e2e)', () => {
         .get('/api/admin/parts?q=a&q=b')
         .set('Cookie', cookie)
         .expect(400);
-      expect(transaction).not.toHaveBeenCalled();
+      expect(findPartSlugs).not.toHaveBeenCalled();
     });
   });
 
@@ -609,8 +608,9 @@ describe('API (e2e)', () => {
     beforeEach(async () => {
       cookie = await login(users.demo.email);
       findPart.mockResolvedValue(adminPartRow());
-      transaction.mockReset();
-      transaction.mockResolvedValue([[], 0]);
+      findPartSlugs.mockResolvedValue([]);
+      countParts.mockReset();
+      countParts.mockResolvedValue(0);
       updatePart.mockReset();
       createPart.mockReset();
       deletePart.mockReset();
