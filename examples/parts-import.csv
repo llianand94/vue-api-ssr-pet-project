@@ -1,0 +1,6 @@
+slug,name,brand,description,category,price,partNumbers,vehicles
+brake-discs-brembo,Front brake discs,Brembo,"Ventilated front brake discs, sold as a pair",brakes,89.90,DF4189|09.A426.11,volkswagen:golf:VII:1.6 TDI|volkswagen:golf:VIII:2.0 TDI
+air-filter-mann,Air filter,MANN-FILTER,Panel air filter,filters,,C 27 154,bmw:3-series:G20:320d
+timing-belt-gates,Timing belt,Gates,"Timing belt for the 2.0 TDI engine.
+Replace together with the tensioner.",engine,34.50,K015578XS,
+shock-absorber-sachs-rear,Rear shock absorber,Sachs,Gas-pressure rear shock absorber,suspension,112.00,SA-290 117,toyota:corolla:E210:1.8 Hybrid|toyota:camry:XV70:2.5

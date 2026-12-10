@@ -1,0 +1,9 @@
+slug,name,brand,description,category,price,partNumbers,vehicles
+spark-plug-ngk-iridium,Iridium spark plug,NGK,Long-life iridium spark plug,engine,12.50,ILKAR7B11,
+winter-tyre-set,Winter tyre set,Nokian,Studless winter tyres,tyres,299.00,TS-1,
+wiper-blades-bosch,Wiper blades,Bosch,Flat wiper blade set,filters,"49,90",3 397 118 934,
+cabin-filter-mann,Cabin filter,MANN-FILTER,Carbon cabin filter,filters,18.00,CUK 2939,bmw:x5:G05:40i
+oil-filter-hengst,Oil filter,Hengst,Spin-on oil filter,filters,9.90,0 986-494 105|0986494105,
+fuel-pump-bosch,,Bosch,Electric fuel pump,engine,75.00,F 000 TE1 55,
+spark-plug-ngk-iridium,Iridium spark plug (copy),NGK,Same slug as the first row,engine,12.50,ILKAR7B11,
+oil-filter-mahle,Oil filter,Mahle,Spin-on oil filter,filters,8.50,OC 1051,volkswagen:passat:B8:2.0 TDI

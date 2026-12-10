@@ -23,6 +23,7 @@ describe('API (e2e)', () => {
   const deletePart = vi.fn();
   const countParts = vi.fn();
   const transaction = vi.fn();
+  const findVehicles = vi.fn();
 
   const password = 'secret-pass';
   const users = {
@@ -57,6 +58,7 @@ describe('API (e2e)', () => {
       .overrideProvider(PrismaService)
       .useValue({
         category: { findMany },
+        vehicle: { findMany: findVehicles },
         part: {
           findMany: findPartSlugs,
           findUnique: findPart,
@@ -460,6 +462,92 @@ describe('API (e2e)', () => {
         .set('Cookie', cookie)
         .expect(400);
       expect(transaction).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('admin import', () => {
+    const header = 'slug,name,brand,description,category,partNumbers';
+    const csv = (...rows: string[]) => Buffer.from([header, ...rows].join('\n'));
+    const row = (slug: string, category = 'brakes') =>
+      `${slug},Pads,Bosch,Front pads,${category},0 986 494 105`;
+
+    beforeEach(() => {
+      createPart.mockReset();
+      createPart.mockResolvedValue(adminPartRow());
+      findVehicles.mockReset();
+      findVehicles.mockResolvedValue([]);
+      // nothing in the database yet: every row is a new part
+      findPartSlugs.mockResolvedValue([]);
+    });
+
+    it('answers 401 without a cookie', async () => {
+      await request(app.getHttpServer())
+        .post('/api/admin/import')
+        .attach('file', csv(row('a')), 'parts.csv')
+        .expect(401);
+      expect(createPart).not.toHaveBeenCalled();
+    });
+
+    it('answers 403 to a plain user', async () => {
+      const cookie = await login(users.user.email);
+      await request(app.getHttpServer())
+        .post('/api/admin/import')
+        .set('Cookie', cookie)
+        .attach('file', csv(row('a')), 'parts.csv')
+        .expect(403);
+      expect(createPart).not.toHaveBeenCalled();
+    });
+
+    it('imports the rows and reports the counts', async () => {
+      const cookie = await login(users.admin.email);
+      const res = await request(app.getHttpServer())
+        .post('/api/admin/import')
+        .set('Cookie', cookie)
+        .attach('file', csv(row('a'), row('b')), 'parts.csv')
+        .expect(200);
+
+      expect(res.body).toEqual({ created: 2, updated: 0, errors: [] });
+      expect(createPart).toHaveBeenCalledTimes(2);
+      expect(createPart.mock.calls[0][0].data).toMatchObject({
+        slug: 'a',
+        categoryId: 1,
+        partNumbers: { create: [{ number: '0 986 494 105' }] },
+      });
+    });
+
+    it('reports a bad row and imports the others', async () => {
+      const cookie = await login(users.admin.email);
+      const res = await request(app.getHttpServer())
+        .post('/api/admin/import')
+        .set('Cookie', cookie)
+        .attach('file', csv(row('a'), row('b', 'tyres'), row('c')), 'parts.csv')
+        .expect(200);
+
+      expect(res.body).toEqual({
+        created: 2,
+        updated: 0,
+        errors: [{ row: 3, message: 'Unknown category "tyres"' }],
+      });
+    });
+
+    it('answers 400 without a file', async () => {
+      const cookie = await login(users.admin.email);
+      await request(app.getHttpServer())
+        .post('/api/admin/import')
+        .set('Cookie', cookie)
+        .expect(400);
+    });
+
+    it('answers 400 and writes nothing for a wrong header', async () => {
+      const cookie = await login(users.admin.email);
+      const res = await request(app.getHttpServer())
+        .post('/api/admin/import')
+        .set('Cookie', cookie)
+        .attach('file', Buffer.from('slug,colour\na,red'), 'parts.csv')
+        .expect(400);
+
+      expect(res.body.message).toMatch(/Unknown column: colour/);
+      expect(createPart).not.toHaveBeenCalled();
     });
   });
 
