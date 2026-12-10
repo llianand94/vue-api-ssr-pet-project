@@ -1,6 +1,6 @@
 # parts-api
 
-REST API for an auto parts catalog: browse by category and vehicle, search by part number or text, and manage parts through a protected admin API. Backend for [parts-web](https://github.com/lliana94/vue-ssr-pet-project).
+REST API for an auto parts catalog: browse by category and vehicle, search by part number or text, and manage parts through a protected admin API. Backend for [parts-web](https://github.com/llianand94/vue-ssr-pet-project).
 
 **Stack:** NestJS 12 (ESM), TypeScript, Prisma 7, MySQL 8.4 (Docker), JWT in an httpOnly cookie, Swagger, Vitest.
 
