@@ -12,8 +12,10 @@ import {
   Max,
   MaxLength,
   Min,
+  Validate,
   ValidateIf,
 } from 'class-validator';
+import { IsSpecsConstraint } from './specs.validator.js';
 
 const notUndefined = (_: unknown, value: unknown) => value !== undefined;
 
@@ -102,4 +104,16 @@ export class UpdatePartDto {
   @IsInt({ each: true })
   @Min(1, { each: true })
   vehicleIds?: number[];
+
+  @ApiPropertyOptional({
+    type: 'object',
+    additionalProperties: { type: 'string' },
+    nullable: true,
+    description:
+      'The whole set of specs (not a delta): name -> text. {} or null clears it',
+    example: { width: '142 mm', height: '85 mm' },
+  })
+  @ValidateIf(notUndefined)
+  @Validate(IsSpecsConstraint)
+  specs?: Record<string, string> | null;
 }

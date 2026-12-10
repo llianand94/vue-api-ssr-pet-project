@@ -173,7 +173,18 @@ describe('PartsService', () => {
       expect(result).toEqual({
         ...expectedPart,
         partNumbers: ['0 986 494 105'],
+        specs: {},
       });
+    });
+
+    it('returns the specs, and only name -> text pairs', async () => {
+      findUnique.mockResolvedValue(
+        publicPartRow({ specs: { width: '142 mm', teeth: 12, nested: { a: 1 } } }),
+      );
+
+      const result = await service.getPart('brake-pads-bosch');
+
+      expect(result.specs).toEqual({ width: '142 mm' });
     });
 
     it('returns every part number, in the order they were added', async () => {
@@ -356,6 +367,26 @@ describe('PartsService', () => {
         ],
       });
     });
+    it('replaces the specs', async () => {
+      update.mockResolvedValue(adminPartRow());
+      await service.updatePartForAdmin(1, { specs: { width: '142 mm' } });
+      expect(update.mock.calls[0][0].data.specs).toEqual({ width: '142 mm' });
+    });
+
+    it('clears the specs for null and for an empty object', async () => {
+      update.mockResolvedValue(adminPartRow());
+      await service.updatePartForAdmin(1, { specs: null });
+      await service.updatePartForAdmin(1, { specs: {} });
+      expect(update.mock.calls[0][0].data.specs).toBe(Prisma.DbNull);
+      expect(update.mock.calls[1][0].data.specs).toBe(Prisma.DbNull);
+    });
+
+    it('leaves the specs alone when they are not sent', async () => {
+      update.mockResolvedValue(adminPartRow());
+      await service.updatePartForAdmin(1, { name: 'x' });
+      expect(update.mock.calls[0][0].data.specs).toBeUndefined();
+    });
+
     it('removes all part numbers when an empty list is sent', async () => {
       update.mockResolvedValue(adminPartRow());
       await service.updatePartForAdmin(1, { partNumbers: [] });
@@ -410,6 +441,12 @@ describe('PartsService', () => {
           ],
         },
       });
+    });
+
+    it('writes the specs when they are given', async () => {
+      create.mockResolvedValue(adminPartRow());
+      await service.createPart(createPartDto({ specs: { width: '142 mm' } }));
+      expect(create.mock.calls[0][0].data.specs).toEqual({ width: '142 mm' });
     });
 
     it('does not send fitments when vehicleIds is not given', async () => {

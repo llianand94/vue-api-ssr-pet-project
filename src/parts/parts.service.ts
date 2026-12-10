@@ -55,7 +55,29 @@ type PartDetailRow = Prisma.PartGetPayload<{
 }>;
 
 export function reshapeDetail(p: PartDetailRow): PartDetailDto {
-  return { ...reshape(p), partNumbers: p.partNumbers.map((n) => n.number) };
+  return {
+    ...reshape(p),
+    partNumbers: p.partNumbers.map((n) => n.number),
+    specs: readSpecs(p.specs),
+  };
+}
+
+// specs are stored as JSON; only "name": "text" pairs are served
+function readSpecs(value: unknown): Record<string, string> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  return Object.fromEntries(
+    Object.entries(value).filter(
+      (entry): entry is [string, string] => typeof entry[1] === 'string',
+    ),
+  );
+}
+
+// undefined = leave as it is; null or {} = clear
+function specsInput(specs: Record<string, string> | null | undefined) {
+  if (specs === undefined) return undefined;
+  return specs === null || Object.keys(specs).length === 0
+    ? Prisma.DbNull
+    : specs;
 }
 
 function composePartsWhere({
@@ -209,6 +231,7 @@ export class PartsService {
           description: data.description,
           price: data.price,
           categoryId: data.categoryId,
+          specs: specsInput(data.specs),
           ...(data.vehicleIds && {
             fitments: {
               deleteMany: { vehicleId: { notIn: data.vehicleIds } },
@@ -241,6 +264,7 @@ export class PartsService {
           description: data.description,
           price: data.price,
           categoryId: data.categoryId,
+          specs: specsInput(data.specs),
           ...(data.vehicleIds && {
             fitments: {
               createMany: {

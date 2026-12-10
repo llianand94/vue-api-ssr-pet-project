@@ -12,7 +12,9 @@ import {
   Max,
   MaxLength,
   Min,
+  Validate,
 } from 'class-validator';
+import { IsSpecsConstraint } from './specs.validator.js';
 
 export class CreatePartDto {
   @ApiProperty({
@@ -87,4 +89,15 @@ export class CreatePartDto {
   @IsInt({ each: true })
   @Min(1, { each: true })
   vehicleIds?: number[];
+
+  @ApiPropertyOptional({
+    type: 'object',
+    additionalProperties: { type: 'string' },
+    nullable: true,
+    description: 'Specs as name -> text. Omit for none',
+    example: { width: '142 mm', height: '85 mm' },
+  })
+  @IsOptional()
+  @Validate(IsSpecsConstraint)
+  specs?: Record<string, string> | null;
 }

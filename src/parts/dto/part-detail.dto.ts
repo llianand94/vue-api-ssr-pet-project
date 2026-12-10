@@ -9,4 +9,12 @@ export class PartDetailDto extends PartDto {
     example: ['0 986 494 105', '1302-7541'],
   })
   partNumbers!: string[];
+
+  @ApiProperty({
+    type: 'object',
+    additionalProperties: { type: 'string' },
+    description: 'Specs as name -> text ({} when there are none). The order of the pairs is not guaranteed: MySQL keeps JSON keys sorted',
+    example: { width: '142 mm' },
+  })
+  specs!: Record<string, string>;
 }

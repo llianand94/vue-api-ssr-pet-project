@@ -87,7 +87,7 @@ export class AdminPartsController {
   @ApiOperation({
     summary: 'Create a part',
     description:
-      'Returns the created part in the same shape as GET. Part numbers and specs are not set here.',
+      'Returns the created part in the same shape as GET. Part numbers, vehicles and specs may be set here.',
   })
   @ApiCreatedResponse({ type: AdminPartDto })
   @ApiBadRequestResponse({
