@@ -88,6 +88,7 @@ Everything is set in `.env`, see `.env.example` for the full list. Things worth 
 
 - `MIGRATE_DATABASE_URL` is used only by the Prisma CLI (migrations, root user). The running API uses the limited `DATABASE_*` user.
 - `CORS_ORIGINS` is a comma separated list of browser origins allowed to call the API (with credentials), for example the frontend at `http://localhost:5173`.
+- `TRUST_PROXY` is the number of proxies in front of the API (for example `1` behind Render). Login is limited to 5 attempts a minute per client address (`429` after that), and behind a proxy the address is only right with this set.
 - `SEARCH_FULLTEXT=false` turns off the full-text part of the search (`MATCH ... AGAINST`) for a database that does not support it, for example TiDB. Search by number, name, brand and slug keeps working; words in a different order are no longer found.
 - `JWT_SECRET` signs the tokens. Generate it with `openssl rand -base64 48`.
 

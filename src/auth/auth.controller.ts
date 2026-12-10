@@ -15,6 +15,7 @@ import { Roles } from './decorators/roles.decorator.js';
 import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
 import type { Response } from 'express';
 import { ConfigService } from '@nestjs/config';
+import { ThrottlerGuard } from '@nestjs/throttler';
 import type { AuthRequest } from '../common/auth-user.interface.js';
 import { Role } from '../generated/prisma/enums.js';
 import {
@@ -35,6 +36,7 @@ export class AuthController {
   }
 
   @Post('login')
+  @UseGuards(ThrottlerGuard)
   @HttpCode(200)
   async login(
     @Body() body: LoginDto,

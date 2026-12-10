@@ -6,6 +6,7 @@ import { AppModule } from './../src/app.module.js';
 import { configureApp } from './../src/app.setup.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import argon2 from 'argon2';
+import { ThrottlerGuard } from '@nestjs/throttler';
 import { adminPartRow, createPartDto } from './fixtures/part.js';
 
 const ORIGIN = 'http://localhost:5173';
@@ -56,6 +57,9 @@ describe('API (e2e)', () => {
     );
 
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+      // every test logs in: the limit is tested in login-throttle.e2e-spec.ts
+      .overrideGuard(ThrottlerGuard)
+      .useValue({ canActivate: () => true })
       .overrideProvider(PrismaService)
       .useValue({
         category: { findMany },
