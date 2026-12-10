@@ -6,6 +6,7 @@ import {
   reshape,
 } from './parts.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { missingWhere } from './missing.js';
 import { Prisma } from '../generated/prisma/client.js';
 import {
   BadRequestException,
@@ -26,6 +27,7 @@ function publicPartRow(overrides: Record<string, unknown> = {}): PartRow {
     ...base,
     price: new Prisma.Decimal('49.90'),
     specs: null,
+    updatedAt: new Date('2026-12-10T13:47:34.000Z'),
     category: { id: 1, slug: 'brakes', name: 'Brakes' },
     partNumbers: [
       {
@@ -125,6 +127,7 @@ describe('PartsService', () => {
 
   const count = vi.fn();
   const $transaction = vi.fn();
+  const categoryFindMany = vi.fn();
 
   beforeEach(async () => {
     // reset all mocks
@@ -135,6 +138,7 @@ describe('PartsService', () => {
     create.mockReset();
     deleteOne.mockReset();
     $transaction.mockReset();
+    categoryFindMany.mockReset();
     // default state for getParts
     $transaction.mockResolvedValue([[publicPartRow()], 17]);
 
@@ -152,6 +156,7 @@ describe('PartsService', () => {
               create,
               delete: deleteOne,
             },
+            category: { findMany: categoryFindMany },
             $transaction,
           },
         },
@@ -869,6 +874,67 @@ describe('PartsService', () => {
     });
   });
 
+  describe('getAdminStats', () => {
+    it('shapes counts, all categories and the recent parts', async () => {
+      const updatedAt = new Date('2026-12-10T13:47:34.000Z');
+      $transaction.mockResolvedValue([
+        10,
+        1,
+        2,
+        3,
+        4,
+        [{ id: 5, slug: 'oil', name: 'Oil', _count: { parts: 0 } }],
+        [{ id: 9, slug: 'p', name: 'P', brand: 'B', updatedAt }],
+      ]);
+
+      await expect(service.getAdminStats()).resolves.toEqual({
+        total: 10,
+        missing: { price: 1, numbers: 2, specs: 3, vehicles: 4 },
+        categories: [{ id: 5, slug: 'oil', name: 'Oil', count: 0 }],
+        recent: [
+          {
+            id: 9,
+            slug: 'p',
+            name: 'P',
+            brand: 'B',
+            updatedAt: '2026-12-10T13:47:34.000Z',
+          },
+        ],
+      });
+    });
+
+    it('counts with the shared missing conditions, in one transaction', async () => {
+      $transaction.mockResolvedValue([0, 0, 0, 0, 0, [], []]);
+
+      await service.getAdminStats();
+
+      expect($transaction).toHaveBeenCalledTimes(1);
+      expect(count.mock.calls.map(([arg]) => arg)).toEqual([
+        undefined,
+        { where: missingWhere('price') },
+        { where: missingWhere('numbers') },
+        { where: missingWhere('specs') },
+        { where: missingWhere('vehicles') },
+      ]);
+    });
+
+    it('lists categories by name and the 5 newest parts', async () => {
+      $transaction.mockResolvedValue([0, 0, 0, 0, 0, [], []]);
+
+      await service.getAdminStats();
+
+      expect(categoryFindMany).toHaveBeenCalledWith(
+        expect.objectContaining({ orderBy: { name: 'asc' } }),
+      );
+      expect(findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          take: 5,
+          orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+        }),
+      );
+    });
+  });
+
   describe('getPartsForAdmin', () => {
     const whereOfTheQuery = () => findMany.mock.calls[0][0].where;
 
@@ -902,6 +968,24 @@ describe('PartsService', () => {
         });
       }
     });
+
+    it.each(['price', 'numbers', 'specs', 'vehicles'] as const)(
+      'filters by missing=%s, with and without q',
+      async (missing) => {
+        await service.getPartsForAdmin({ missing });
+        await service.getPartsForAdmin({ missing, q: 'oil', category: 'x' });
+
+        const [plain, searched] = findMany.mock.calls.map(([a]) => a.where);
+        expect(plain.AND).toEqual([missingWhere(missing)]);
+        expect(searched.AND).toEqual([missingWhere(missing)]);
+        expect(searched.OR).toHaveLength(4);
+        expect(searched.category).toEqual({ slug: 'x' });
+        // the total is counted with the same filter
+        expect(count.mock.calls[0][0].where.AND).toEqual([
+          missingWhere(missing),
+        ]);
+      },
+    );
 
     it('answers in the page shape', async () => {
       const result = await service.getPartsForAdmin({});

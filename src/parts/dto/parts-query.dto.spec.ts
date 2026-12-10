@@ -3,6 +3,7 @@ import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { PartsQueryDto } from './parts-query.dto.js';
 import { SearchPartsQueryDto } from './search-parts-query.dto.js';
+import { AdminPartsQueryDto } from './admin-parts-query.dto.js';
 
 const errorsFor = (cls: new () => object, plain: object) =>
   validate(plainToInstance(cls, plain));
@@ -57,5 +58,24 @@ describe('SearchPartsQueryDto', () => {
     const errors = await errorsFor(SearchPartsQueryDto, { q: 'x'.repeat(101) });
 
     expect(errors.map((e) => e.property)).toEqual(['q']);
+  });
+});
+
+describe('AdminPartsQueryDto', () => {
+  it.each(['price', 'numbers', 'specs', 'vehicles'])(
+    'accepts missing=%s',
+    async (missing) => {
+      expect(await errorsFor(AdminPartsQueryDto, { missing })).toHaveLength(0);
+    },
+  );
+
+  it('accepts no missing', async () => {
+    expect(await errorsFor(AdminPartsQueryDto, {})).toHaveLength(0);
+  });
+
+  it('rejects an unknown missing', async () => {
+    const errors = await errorsFor(AdminPartsQueryDto, { missing: 'color' });
+
+    expect(errors.map((e) => e.property)).toEqual(['missing']);
   });
 });

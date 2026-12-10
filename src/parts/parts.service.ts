@@ -17,6 +17,8 @@ import { AdminPartDto } from './dto/admin-part.dto.js';
 import { UpdatePartDto } from './dto/update-part.dto.js';
 import { CreatePartDto } from './dto/create-part.dto.js';
 import { AdminPartsQueryDto } from './dto/admin-parts-query.dto.js';
+import { AdminStatsDto } from './dto/admin-stats.dto.js';
+import { missingWhere, type MissingKind } from './missing.js';
 
 const partInclude = {
   category: true,
@@ -85,7 +87,10 @@ function composePartsWhere({
   model,
   vehicleId,
   category,
-}: Pick<PartsQueryDto, 'make' | 'model' | 'vehicleId' | 'category'>) {
+  missing,
+}: Pick<PartsQueryDto, 'make' | 'model' | 'vehicleId' | 'category'> & {
+  missing?: MissingKind;
+}) {
   const id = Number(vehicleId);
   const vehicle = {
     ...(make && { makeSlug: make }),
@@ -97,6 +102,8 @@ function composePartsWhere({
     ...(Object.keys(vehicle).length > 0 && {
       fitments: { some: { vehicle } },
     }),
+    // in AND, so its own OR does not clash with the search OR
+    ...(missing && { AND: [missingWhere(missing)] }),
   };
 }
 
@@ -172,11 +179,18 @@ export class PartsService {
     model,
     page: pageArg,
     vehicleId,
-  }: PartsQueryDto): Promise<PartsPageDto> {
+    missing,
+  }: PartsQueryDto & { missing?: MissingKind }): Promise<PartsPageDto> {
     const page = parsePage(pageArg);
     const pageSize = normalizeLimit(limit);
 
-    const where = composePartsWhere({ make, model, vehicleId, category });
+    const where = composePartsWhere({
+      make,
+      model,
+      vehicleId,
+      category,
+      missing,
+    });
 
     const [parts, total] = await this.prisma.$transaction([
       this.prisma.part.findMany({
@@ -195,6 +209,51 @@ export class PartsService {
   // the admin list: the public search, but without q it is the whole list
   async getPartsForAdmin(query: AdminPartsQueryDto): Promise<PartsPageDto> {
     return query.q?.trim() ? this.searchParts(query) : this.getParts(query);
+  }
+
+  // the dashboard: totals, what is incomplete, per-category counts, last edits
+  async getAdminStats(): Promise<AdminStatsDto> {
+    const [total, price, numbers, specs, vehicles, categories, recent] =
+      await this.prisma.$transaction([
+        this.prisma.part.count(),
+        this.prisma.part.count({ where: missingWhere('price') }),
+        this.prisma.part.count({ where: missingWhere('numbers') }),
+        this.prisma.part.count({ where: missingWhere('specs') }),
+        this.prisma.part.count({ where: missingWhere('vehicles') }),
+        this.prisma.category.findMany({
+          orderBy: { name: 'asc' },
+          select: {
+            id: true,
+            slug: true,
+            name: true,
+            _count: { select: { parts: true } },
+          },
+        }),
+        this.prisma.part.findMany({
+          orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+          take: 5,
+          select: {
+            id: true,
+            slug: true,
+            name: true,
+            brand: true,
+            updatedAt: true,
+          },
+        }),
+      ]);
+
+    return {
+      total,
+      missing: { price, numbers, specs, vehicles },
+      categories: categories.map(({ _count, ...c }) => ({
+        ...c,
+        count: _count.parts,
+      })),
+      recent: recent.map((p) => ({
+        ...p,
+        updatedAt: p.updatedAt.toISOString(),
+      })),
+    };
   }
 
   async getPart(slug: string): Promise<PartDetailDto> {
@@ -291,7 +350,8 @@ export class PartsService {
     model,
     category,
     vehicleId,
-  }: SearchPartsQueryDto): Promise<PartsPageDto> {
+    missing,
+  }: SearchPartsQueryDto & { missing?: MissingKind }): Promise<PartsPageDto> {
     const nq = normalizeNumber(q).trim();
     const page = parsePage(pageArg);
     const pageSize = normalizeLimit(limit);
@@ -304,7 +364,7 @@ export class PartsService {
     // slugs are lowercase words joined by dashes: "brake pads" finds brake-pads-bosch
     const slugText = text.toLowerCase().replace(/\s+/g, '-');
     const where = {
-      ...composePartsWhere({ make, model, vehicleId, category }),
+      ...composePartsWhere({ make, model, vehicleId, category, missing }),
       OR: [
         { partNumbers: { some: numberMatch } },
         { name: { contains: text } },
