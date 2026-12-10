@@ -36,6 +36,7 @@ model Part {
   category    Category     @relation(fields: [categoryId], references: [id])
   fitments    Fitment[]
   specs       Json?
+  updatedAt   DateTime     @default(now()) @updatedAt
 
   @@fulltext([name, description])
   @@map("part")
