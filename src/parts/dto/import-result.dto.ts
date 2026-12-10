@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class ImportRowErrorDto {
   @ApiProperty({
@@ -23,4 +23,11 @@ export class ImportResultDto {
     description: 'Rows that were skipped. The other rows are imported anyway',
   })
   errors!: ImportRowErrorDto[];
+
+  @ApiPropertyOptional({
+    description:
+      'Set only when the import stopped on an unexpected error (for example, the database went away). Rows before it are saved, this row and the next ones are not',
+    example: 120,
+  })
+  stoppedAtRow?: number;
 }

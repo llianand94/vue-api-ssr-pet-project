@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Logger } from '@nestjs/common';
 import { PartsImportService } from './parts-import.service.js';
 
 const header = 'slug,name,brand,description,category,price,partNumbers';
@@ -197,12 +197,33 @@ describe('PartsImportService', () => {
       ]);
     });
 
-    it('does not hide a bug: an unexpected error stops the import', async () => {
-      createPart.mockRejectedValue(new Error('boom'));
+    it('stops on an unexpected error and keeps the report of the saved rows', async () => {
+      createPart
+        .mockResolvedValueOnce(undefined)
+        .mockRejectedValueOnce(new Error('connection lost'));
+      const log = vi
+        .spyOn(Logger.prototype, 'error')
+        .mockImplementation(() => undefined);
 
-      await expect(
-        service.importCsv(`${header}\n${line('a')}\n`),
-      ).rejects.toThrow('boom');
+      const result = await service.importCsv(
+        `${header}\n${line('a')}\n${line('b')}\n${line('c')}\n`,
+      );
+
+      expect(result).toEqual({
+        created: 1,
+        updated: 0,
+        errors: [],
+        stoppedAtRow: 3,
+      });
+      expect(createPart).toHaveBeenCalledTimes(2);
+      expect(log).toHaveBeenCalledOnce();
+      log.mockRestore();
+    });
+
+    it('does not set stoppedAtRow when the import went to the end', async () => {
+      const result = await service.importCsv(`${header}\n${line('a')}\n`);
+
+      expect(result).not.toHaveProperty('stoppedAtRow');
     });
   });
 

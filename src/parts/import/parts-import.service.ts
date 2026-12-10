@@ -1,4 +1,9 @@
-import { BadRequestException, HttpException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  HttpException,
+  Injectable,
+  Logger,
+} from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { PrismaService } from '../../prisma/prisma.service.js';
@@ -10,6 +15,8 @@ import { parseImportCsv } from './parse-import-csv.js';
 
 @Injectable()
 export class PartsImportService {
+  private readonly logger = new Logger(PartsImportService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly partsService: PartsService,
@@ -86,9 +93,16 @@ export class PartsImportService {
           result.updated++;
         }
       } catch (error) {
-        // a rule of the part (409, 400, 404): this row only. Anything else is a bug
-        if (!(error instanceof HttpException)) throw error;
-        result.errors.push({ row, message: error.message });
+        // a rule of the part (409, 400, 404): this row only
+        if (error instanceof HttpException) {
+          result.errors.push({ row, message: error.message });
+          continue;
+        }
+        // anything else (the database is gone, a deadlock) would repeat for every
+        // next row: stop, keep the report of what is already saved
+        this.logger.error(`Import stopped at row ${row}`, error);
+        result.stoppedAtRow = row;
+        break;
       }
     }
 
