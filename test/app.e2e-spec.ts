@@ -68,6 +68,8 @@ describe('API (e2e)', () => {
           count: countParts,
         },
         $transaction: transaction,
+        // the full-text part of the search
+        $queryRaw: vi.fn().mockResolvedValue([]),
         user: { findUnique: findUser },
       })
       .compile();
