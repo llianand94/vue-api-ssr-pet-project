@@ -90,6 +90,7 @@ Everything is set in `.env`, see `.env.example` for the full list. Things worth 
 - `MIGRATE_DATABASE_URL` is used only by the Prisma CLI (migrations, root user). The running API uses the limited `DATABASE_*` user.
 - `CORS_ORIGINS` is a comma separated list of browser origins allowed to call the API (with credentials), for example the frontend at `http://localhost:5173`.
 - `TRUST_PROXY` is the number of proxies in front of the API (for example `1` behind Render). Login is limited to 5 attempts a minute per client address (`429` after that), and behind a proxy the address is only right with this set.
+- `AUTH_ROLE_CACHE_MS` (for example `30000`) remembers a user found in the database for that many milliseconds, so an admin request does not read the `user` table every time (one round trip less, noticeable with a remote database). Off by default. The role is still read from the database, not from the token; the price is that a demoted or deleted user keeps access for at most that long.
 - `SEARCH_FULLTEXT=false` turns off the full-text part of the search (`MATCH ... AGAINST`) for a database that does not support it, for example TiDB. Search by number, name, brand and slug keeps working; words in a different order are no longer found.
 - `JWT_SECRET` signs the tokens. Generate it with `openssl rand -base64 48`.
 

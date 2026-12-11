@@ -7,6 +7,7 @@ import { configureApp } from './../src/app.setup.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import argon2 from 'argon2';
 import { ThrottlerGuard } from '@nestjs/throttler';
+import { JwtAuthGuard } from './../src/auth/guards/jwt-auth.guard.js';
 import { adminPartRow, createPartDto } from './fixtures/part.js';
 
 const ORIGIN = 'http://localhost:5173';
@@ -97,6 +98,8 @@ describe('API (e2e)', () => {
   });
 
   beforeEach(() => {
+    // a role cache turned on in .env must not carry a user from one test to the next
+    JwtAuthGuard.clearCache();
     findMany.mockReset();
     findMany.mockResolvedValue([{ id: 1, slug: 'brakes', name: 'Brakes' }]);
     findPartSlugs.mockReset();
