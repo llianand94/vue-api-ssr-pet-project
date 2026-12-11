@@ -64,7 +64,14 @@ describe('the CSV examples', () => {
             vehicle(8, 'toyota', 'camry', 'XV70', '2.5'),
           ]),
       },
-      part: { findMany: findParts, create, update },
+      part: {
+        findMany: findParts,
+        create,
+        update,
+      },
+      fitment: { deleteMany: vi.fn(), createMany: vi.fn() },
+      partNumber: { deleteMany: vi.fn(), createMany: vi.fn() },
+      $transaction: (callback: (tx: unknown) => unknown) => callback(prisma),
     };
     service = new PartsImportService(
       prisma as never,

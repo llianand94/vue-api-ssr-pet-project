@@ -127,6 +127,11 @@ describe('PartsService', () => {
   const deleteOne = vi.fn();
 
   const count = vi.fn();
+  const findUniqueOrThrow = vi.fn();
+  const fitmentDeleteMany = vi.fn();
+  const fitmentCreateMany = vi.fn();
+  const numberDeleteMany = vi.fn();
+  const numberCreateMany = vi.fn();
   const $queryRaw = vi.fn();
   const categoryFindMany = vi.fn();
   const configGet = vi.fn();
@@ -136,6 +141,11 @@ describe('PartsService', () => {
     findMany.mockReset();
     findUnique.mockReset();
     count.mockReset();
+    findUniqueOrThrow.mockReset();
+    fitmentDeleteMany.mockReset();
+    fitmentCreateMany.mockReset();
+    numberDeleteMany.mockReset();
+    numberCreateMany.mockReset();
     update.mockReset();
     create.mockReset();
     deleteOne.mockReset();
@@ -153,17 +163,32 @@ describe('PartsService', () => {
         { provide: ConfigService, useValue: { get: configGet } },
         {
           provide: PrismaService,
-          useValue: {
-            part: {
-              findMany,
-              findUnique,
-              count,
-              update,
-              create,
-              delete: deleteOne,
-            },
-            category: { findMany: categoryFindMany },
-            $queryRaw,
+          useFactory: () => {
+            const db = {
+              part: {
+                findMany,
+                findUnique,
+                findUniqueOrThrow,
+                count,
+                update,
+                create,
+                delete: deleteOne,
+              },
+              fitment: {
+                deleteMany: fitmentDeleteMany,
+                createMany: fitmentCreateMany,
+              },
+              partNumber: {
+                deleteMany: numberDeleteMany,
+                createMany: numberCreateMany,
+              },
+              category: { findMany: categoryFindMany },
+              // the callback gets the same fake as the transaction client
+              $transaction: (callback: (tx: unknown) => unknown) =>
+                callback(db),
+              $queryRaw,
+            };
+            return db;
           },
         },
       ],
@@ -173,8 +198,12 @@ describe('PartsService', () => {
   });
 
   describe('getPart', () => {
+    // the part page also loads the fitments
+    const pageRow = (overrides: Record<string, unknown> = {}) =>
+      publicPartRow({ fitments: [], ...overrides });
+
     it('looks the part up by slug and returns it in the API shape', async () => {
-      findUnique.mockResolvedValue(publicPartRow());
+      findUnique.mockResolvedValue(pageRow());
       const slug = 'brake-pads-bosch';
       const result = await service.getPart(slug);
 
@@ -185,12 +214,33 @@ describe('PartsService', () => {
         ...expectedPart,
         partNumbers: ['0 986 494 105'],
         specs: {},
+        vehicles: [],
+      });
+    });
+
+    it('returns the vehicles the part fits', async () => {
+      findUnique.mockResolvedValue(
+        pageRow({ fitments: [{ vehicle: vehicle(3) }, { vehicle: vehicle(5) }] }),
+      );
+
+      const result = await service.getPart('brake-pads-bosch');
+
+      expect(result.vehicles).toEqual([vehicle(3), vehicle(5)]);
+    });
+
+    it('asks the database for the fitments, ordered by vehicle', async () => {
+      findUnique.mockResolvedValue(pageRow());
+      await service.getPart('brake-pads-bosch');
+      const { include } = findUnique.mock.calls[0][0];
+      expect(include.fitments).toEqual({
+        select: { vehicle: true },
+        orderBy: { vehicleId: 'asc' },
       });
     });
 
     it('returns the specs, and only name -> text pairs', async () => {
       findUnique.mockResolvedValue(
-        publicPartRow({ specs: { width: '142 mm', teeth: 12, nested: { a: 1 } } }),
+        pageRow({ specs: { width: '142 mm', teeth: 12, nested: { a: 1 } } }),
       );
 
       const result = await service.getPart('brake-pads-bosch');
@@ -200,7 +250,7 @@ describe('PartsService', () => {
 
     it('returns every part number, in the order they were added', async () => {
       findUnique.mockResolvedValue(
-        publicPartRow({
+        pageRow({
           partNumbers: [
             {
               id: 1,
@@ -225,7 +275,7 @@ describe('PartsService', () => {
     });
 
     it('asks the database for all part numbers, not just the first', async () => {
-      findUnique.mockResolvedValue(publicPartRow());
+      findUnique.mockResolvedValue(pageRow());
       await service.getPart('brake-pads-bosch');
 
       const { include } = findUnique.mock.calls[0][0];
@@ -233,7 +283,7 @@ describe('PartsService', () => {
     });
 
     it('returns an empty list when the part has no numbers', async () => {
-      findUnique.mockResolvedValue(publicPartRow({ partNumbers: [] }));
+      findUnique.mockResolvedValue(pageRow({ partNumbers: [] }));
 
       const result = await service.getPart('brake-pads-bosch');
 
@@ -295,97 +345,89 @@ describe('PartsService', () => {
   });
 
   describe('updatePartForAdmin', () => {
-    it('replaces the fitments with the given vehicleIds', async () => {
-      update.mockResolvedValue(adminPartRow());
-      const dto = { name: 'New name', price: null, vehicleIds: [1, 2] };
+    it('writes the fields of the part itself', async () => {
 
-      await service.updatePartForAdmin(1, dto);
+      await service.updatePartForAdmin(1, { name: 'New name', price: null });
 
       expect(update).toHaveBeenCalledWith(
         expect.objectContaining({
           where: { id: 1 },
-          data: {
-            name: 'New name',
-            price: null,
-            fitments: {
-              deleteMany: { vehicleId: { notIn: [1, 2] } },
-              createMany: {
-                data: [{ vehicleId: 1 }, { vehicleId: 2 }],
-                skipDuplicates: true,
-              },
-            },
-          },
+          data: expect.objectContaining({ name: 'New name', price: null }),
         }),
       );
     });
 
+    it('replaces the fitments with the given vehicleIds', async () => {
+
+      await service.updatePartForAdmin(1, { vehicleIds: [1, 2] });
+
+      expect(fitmentDeleteMany).toHaveBeenCalledWith({
+        where: { partId: 1, vehicleId: { notIn: [1, 2] } },
+      });
+      expect(fitmentCreateMany).toHaveBeenCalledWith({
+        data: [
+          { partId: 1, vehicleId: 1 },
+          { partId: 1, vehicleId: 2 },
+        ],
+        skipDuplicates: true,
+      });
+    });
+
     it('clears the fitments when vehicleIds is an empty list', async () => {
-      update.mockResolvedValue(adminPartRow({ fitments: [] }));
 
       await service.updatePartForAdmin(1, { vehicleIds: [] });
 
-      expect(update.mock.calls[0][0].data.fitments).toEqual({
-        deleteMany: { vehicleId: { notIn: [] } },
-        createMany: { data: [], skipDuplicates: true },
+      expect(fitmentDeleteMany).toHaveBeenCalledWith({
+        where: { partId: 1, vehicleId: { notIn: [] } },
       });
+      expect(fitmentCreateMany).not.toHaveBeenCalled();
     });
 
     it('leaves the fitments alone when vehicleIds is not sent', async () => {
-      update.mockResolvedValue(adminPartRow());
 
       await service.updatePartForAdmin(1, { name: 'New name', price: null });
 
-      expect(update.mock.calls[0][0].data).not.toHaveProperty('fitments');
+      expect(fitmentDeleteMany).not.toHaveBeenCalled();
+      expect(fitmentCreateMany).not.toHaveBeenCalled();
     });
 
-    it('returns the part in the admin shape', async () => {
-      update.mockResolvedValue(adminPartRow());
-
-      await expect(service.updatePartForAdmin(1, {})).resolves.toEqual({
-        id: 1,
-        slug: 'brake-pads-bosch',
-        name: 'Front brake pads',
-        brand: 'Bosch',
-        description: 'Front brake pad set',
-        price: 49.9,
-        categoryId: 1,
-        specs: { width: '142 mm' },
-        partNumbers: ['0 986 494 105', '1302-7541'],
-        vehicles: [vehicle(3), vehicle(5)],
-      });
-    });
-
-    it('keeps a missing price as null in the result', async () => {
-      update.mockResolvedValue(adminPartRow({ price: null, specs: null }));
-
-      const result = await service.updatePartForAdmin(1, { price: null });
-
-      expect(result.price).toBeNull();
-      expect(result.specs).toBeNull();
+    it('returns nothing and does not read the part back', async () => {
+      await expect(
+        service.updatePartForAdmin(1, { name: 'x' }),
+      ).resolves.toBeUndefined();
+      expect(findUniqueOrThrow).not.toHaveBeenCalled();
+      expect(findUnique).not.toHaveBeenCalled();
     });
 
     it('replaces the part numbers and normalizes them', async () => {
       const partNumbers = ['a b', 'c-d'];
       const numbersNormalized = ['AB', 'CD'];
-      update.mockResolvedValue(adminPartRow());
+
       await service.updatePartForAdmin(1, { partNumbers });
 
-      expect(update.mock.calls[0][0].data.partNumbers).toEqual({
-        deleteMany: {},
-        create: [
-          { number: partNumbers[0], numberNormalized: numbersNormalized[0] },
-          { number: partNumbers[1], numberNormalized: numbersNormalized[1] },
+      expect(numberDeleteMany).toHaveBeenCalledWith({ where: { partId: 1 } });
+      expect(numberCreateMany).toHaveBeenCalledWith({
+        data: [
+          {
+            number: partNumbers[0],
+            numberNormalized: numbersNormalized[0],
+            partId: 1,
+          },
+          {
+            number: partNumbers[1],
+            numberNormalized: numbersNormalized[1],
+            partId: 1,
+          },
         ],
       });
     });
+
     it('replaces the specs', async () => {
-      update.mockResolvedValue(adminPartRow());
       await service.updatePartForAdmin(1, { specs: { width: '142 mm' } });
       expect(update.mock.calls[0][0].data.specs).toEqual({ width: '142 mm' });
     });
 
     it('clears the specs for null and for an empty object', async () => {
-      update.mockResolvedValue(adminPartRow());
       await service.updatePartForAdmin(1, { specs: null });
       await service.updatePartForAdmin(1, { specs: {} });
       expect(update.mock.calls[0][0].data.specs).toBe(Prisma.DbNull);
@@ -393,24 +435,22 @@ describe('PartsService', () => {
     });
 
     it('leaves the specs alone when they are not sent', async () => {
-      update.mockResolvedValue(adminPartRow());
       await service.updatePartForAdmin(1, { name: 'x' });
       expect(update.mock.calls[0][0].data.specs).toBeUndefined();
     });
 
     it('removes all part numbers when an empty list is sent', async () => {
-      update.mockResolvedValue(adminPartRow());
+
       await service.updatePartForAdmin(1, { partNumbers: [] });
 
-      expect(update.mock.calls[0][0].data.partNumbers).toEqual({
-        deleteMany: {},
-        create: [],
-      });
+      expect(numberDeleteMany).toHaveBeenCalledWith({ where: { partId: 1 } });
+      expect(numberCreateMany).not.toHaveBeenCalled();
     });
+
     it('leaves the part numbers alone when they are not sent', async () => {
-      update.mockResolvedValue(adminPartRow());
       await service.updatePartForAdmin(1, {});
-      expect(update.mock.calls[0][0].data).not.toHaveProperty('partNumbers');
+      expect(numberDeleteMany).not.toHaveBeenCalled();
+      expect(numberCreateMany).not.toHaveBeenCalled();
     });
 
     it('answers 400 and writes nothing when part numbers repeat after normalizing', async () => {

@@ -77,7 +77,7 @@ Role `ADMIN` can do everything. Role `DEMO` can only read: the two `GET` routes 
 | `GET /api/admin/parts`        | Paged list; `q` searches name, brand, slug and part numbers; `category` and `missing` (`price`, `numbers`, `specs`, `vehicles`) filter |
 | `GET /api/admin/parts/:id`    | The whole part for the edit form (part numbers, specs, vehicles)                          |
 | `POST /api/admin/parts`       | Create a part, `409` if the slug is taken, `400` on unknown category or vehicle    |
-| `PATCH /api/admin/parts/:id`  | Send only the changed fields; `vehicleIds`, `partNumbers` and `specs` replace the whole set |
+| `PATCH /api/admin/parts/:id`  | Send only the changed fields; `vehicleIds`, `partNumbers` and `specs` replace the whole set. Answers `204` without a body |
 | `DELETE /api/admin/parts/:id` | Delete a part with its part numbers and fitment, `204`                             |
 | `POST /api/admin/import`      | Add or update parts from a CSV file (multipart, field `file`, UTF-8, up to 2 MB and 5000 rows). `ADMIN` only. Answers `{ created, updated, errors: [{ row, message }], stoppedAtRow? }`; `400` for a broken file (unknown or missing column, wrong number of cells, not UTF-8), `413` for a big one |
 
@@ -90,6 +90,7 @@ Everything is set in `.env`, see `.env.example` for the full list. Things worth 
 - `MIGRATE_DATABASE_URL` is used only by the Prisma CLI (migrations, root user). The running API uses the limited `DATABASE_*` user.
 - `CORS_ORIGINS` is a comma separated list of browser origins allowed to call the API (with credentials), for example the frontend at `http://localhost:5173`.
 - `TRUST_PROXY` is the number of proxies in front of the API (for example `1` behind Render). Login is limited to 5 attempts a minute per client address (`429` after that), and behind a proxy the address is only right with this set.
+- `AUTH_ROLE_CACHE_MS` (for example `30000`) remembers a user found in the database for that many milliseconds, so an admin request does not read the `user` table every time (one round trip less, noticeable with a remote database). Off by default. The role is still read from the database, not from the token; the price is that a demoted or deleted user keeps access for at most that long.
 - `SEARCH_FULLTEXT=false` turns off the full-text part of the search (`MATCH ... AGAINST`) for a database that does not support it, for example TiDB. Search by number, name, brand and slug keeps working; words in a different order are no longer found.
 - `JWT_SECRET` signs the tokens. Generate it with `openssl rand -base64 48`.
 
