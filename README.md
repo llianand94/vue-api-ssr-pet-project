@@ -94,6 +94,18 @@ Everything is set in `.env`, see `.env.example` for the full list. Things worth 
 - `SEARCH_FULLTEXT=false` turns off the full-text part of the search (`MATCH ... AGAINST`) for a database that does not support it, for example TiDB. Search by number, name, brand and slug keeps working; words in a different order are no longer found.
 - `JWT_SECRET` signs the tokens. Generate it with `openssl rand -base64 48`.
 
+## Deployment
+
+The public demo runs like this:
+
+- **API:** a Render Web Service (free plan, so the first request after a pause is slow while the instance wakes up). Build command `npm install --include=dev && npm run build` (the build runs `prisma generate` first, because the generated client is not in git), start command `npm run start:prod`, Node 24 from `engines`.
+- **Database:** TiDB Cloud (MySQL compatible), with TLS (`DATABASE_SSL=true`) and the limited `DATABASE_*` user. TiDB has no `MATCH ... AGAINST`, so the demo sets `SEARCH_FULLTEXT=false`.
+- **Frontend:** a second Render Web Service ([parts-web](https://github.com/llianand94/vue-ssr-pet-project)). Its server proxies `/api` to this API (`API_PROXY_TARGET`), so the browser talks to one site and the `SameSite=Lax` login cookie works. Two `onrender.com` subdomains are different sites, so a direct call from the page to the API would lose the cookie.
+
+Environment of the API service (values are set in the Render dashboard, never in git): `DATABASE_*`, `DATABASE_SSL`, `JWT_SECRET`, `CORS_ORIGINS` (the frontend origin), `TRUST_PROXY`, `AUTH_ROLE_CACHE_MS=30000`, `SEARCH_FULLTEXT=false`, `NODE_ENV=production`. The tables come from `npx prisma migrate deploy` and the users from the seed, both run once against the remote database with `MIGRATE_DATABASE_URL` and the `SEED_*` passwords set.
+
+Vercel does not work for this API: `@nestjs/throttler` is built as CommonJS, and its `require()` of the ESM-only Nest 12 packages fails in the Vercel runtime (`ERR_REQUIRE_ESM`), even on Node 24.
+
 ## Design notes
 
 - **Cookie, not `localStorage`.** The token is in an httpOnly, `SameSite=Lax` cookie (`secure` in production), so scripts cannot read it. It works when the frontend and the API are on the same site, for example behind one domain or a proxy.
