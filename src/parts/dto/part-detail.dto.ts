@@ -1,5 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { PartDto } from './part.dto.js';
+import { VehicleDto } from '../../vehicles/dto/vehicle.dto.js';
 
 export class PartDetailDto extends PartDto {
   @ApiProperty({
@@ -17,4 +18,10 @@ export class PartDetailDto extends PartDto {
     example: { width: '142 mm' },
   })
   specs!: Record<string, string>;
+
+  @ApiProperty({
+    type: [VehicleDto],
+    description: 'Vehicles the part fits, ordered by id. [] when none are linked',
+  })
+  vehicles!: VehicleDto[];
 }

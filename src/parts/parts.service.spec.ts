@@ -198,8 +198,12 @@ describe('PartsService', () => {
   });
 
   describe('getPart', () => {
+    // the part page also loads the fitments
+    const pageRow = (overrides: Record<string, unknown> = {}) =>
+      publicPartRow({ fitments: [], ...overrides });
+
     it('looks the part up by slug and returns it in the API shape', async () => {
-      findUnique.mockResolvedValue(publicPartRow());
+      findUnique.mockResolvedValue(pageRow());
       const slug = 'brake-pads-bosch';
       const result = await service.getPart(slug);
 
@@ -210,12 +214,33 @@ describe('PartsService', () => {
         ...expectedPart,
         partNumbers: ['0 986 494 105'],
         specs: {},
+        vehicles: [],
+      });
+    });
+
+    it('returns the vehicles the part fits', async () => {
+      findUnique.mockResolvedValue(
+        pageRow({ fitments: [{ vehicle: vehicle(3) }, { vehicle: vehicle(5) }] }),
+      );
+
+      const result = await service.getPart('brake-pads-bosch');
+
+      expect(result.vehicles).toEqual([vehicle(3), vehicle(5)]);
+    });
+
+    it('asks the database for the fitments, ordered by vehicle', async () => {
+      findUnique.mockResolvedValue(pageRow());
+      await service.getPart('brake-pads-bosch');
+      const { include } = findUnique.mock.calls[0][0];
+      expect(include.fitments).toEqual({
+        select: { vehicle: true },
+        orderBy: { vehicleId: 'asc' },
       });
     });
 
     it('returns the specs, and only name -> text pairs', async () => {
       findUnique.mockResolvedValue(
-        publicPartRow({ specs: { width: '142 mm', teeth: 12, nested: { a: 1 } } }),
+        pageRow({ specs: { width: '142 mm', teeth: 12, nested: { a: 1 } } }),
       );
 
       const result = await service.getPart('brake-pads-bosch');
@@ -225,7 +250,7 @@ describe('PartsService', () => {
 
     it('returns every part number, in the order they were added', async () => {
       findUnique.mockResolvedValue(
-        publicPartRow({
+        pageRow({
           partNumbers: [
             {
               id: 1,
@@ -250,7 +275,7 @@ describe('PartsService', () => {
     });
 
     it('asks the database for all part numbers, not just the first', async () => {
-      findUnique.mockResolvedValue(publicPartRow());
+      findUnique.mockResolvedValue(pageRow());
       await service.getPart('brake-pads-bosch');
 
       const { include } = findUnique.mock.calls[0][0];
@@ -258,7 +283,7 @@ describe('PartsService', () => {
     });
 
     it('returns an empty list when the part has no numbers', async () => {
-      findUnique.mockResolvedValue(publicPartRow({ partNumbers: [] }));
+      findUnique.mockResolvedValue(pageRow({ partNumbers: [] }));
 
       const result = await service.getPart('brake-pads-bosch');
 

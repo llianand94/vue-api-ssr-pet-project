@@ -57,15 +57,22 @@ const partDetailInclude = {
   partNumbers: { orderBy: { id: 'asc' } },
 } satisfies Prisma.PartInclude;
 
-type PartDetailRow = Prisma.PartGetPayload<{
-  include: typeof partDetailInclude;
+// the part page also lists the vehicles; search results do not need them
+const partPageInclude = {
+  ...partDetailInclude,
+  fitments: { select: { vehicle: true }, orderBy: { vehicleId: 'asc' } },
+} satisfies Prisma.PartInclude;
+
+type PartPageRow = Prisma.PartGetPayload<{
+  include: typeof partPageInclude;
 }>;
 
-export function reshapeDetail(p: PartDetailRow): PartDetailDto {
+export function reshapeDetail(p: PartPageRow): PartDetailDto {
   return {
     ...reshape(p),
     partNumbers: p.partNumbers.map((n) => n.number),
     specs: readSpecs(p.specs),
+    vehicles: p.fitments.map((f) => f.vehicle),
   };
 }
 
@@ -274,7 +281,7 @@ export class PartsService {
   async getPart(slug: string): Promise<PartDetailDto> {
     const part = await this.prisma.part.findUnique({
       where: { slug },
-      include: partDetailInclude,
+      include: partPageInclude,
     });
     if (!part) throw new NotFoundException('Part not found');
     return reshapeDetail(part);
