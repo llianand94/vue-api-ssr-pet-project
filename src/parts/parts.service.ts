@@ -290,38 +290,49 @@ export class PartsService {
     return toAdminPart(row);
   }
 
-  async updatePartForAdmin(
-    id: number,
-    data: UpdatePartDto,
-  ): Promise<AdminPartDto> {
+  // writes only: the client keeps what it sent, so the part is not read back
+  async updatePartForAdmin(id: number, data: UpdatePartDto): Promise<void> {
     const partNumbers = data.partNumbers && fillPartNumbers(data.partNumbers);
     try {
-      const row = await this.prisma.part.update({
-        where: { id },
-        data: {
-          slug: data.slug,
-          name: data.name,
-          brand: data.brand,
-          description: data.description,
-          price: data.price,
-          categoryId: data.categoryId,
-          specs: specsInput(data.specs),
-          ...(data.vehicleIds && {
-            fitments: {
-              deleteMany: { vehicleId: { notIn: data.vehicleIds } },
-              createMany: {
-                data: data.vehicleIds.map((vehicleId) => ({ vehicleId })),
-                skipDuplicates: true,
-              },
-            },
-          }),
-          ...(partNumbers && {
-            partNumbers: { deleteMany: {}, create: partNumbers },
-          }),
-        },
-        select: adminPartSelect,
+      // the relations are replaced with direct deleteMany/createMany calls: the nested form
+      // makes Prisma SELECT the ids first, and every such query is a round trip to the database
+      await this.prisma.$transaction(async (tx) => {
+        await tx.part.update({
+          where: { id },
+          data: {
+            slug: data.slug,
+            name: data.name,
+            brand: data.brand,
+            description: data.description,
+            price: data.price,
+            categoryId: data.categoryId,
+            specs: specsInput(data.specs),
+          },
+          select: { id: true },
+        });
+        if (data.vehicleIds) {
+          await tx.fitment.deleteMany({
+            where: { partId: id, vehicleId: { notIn: data.vehicleIds } },
+          });
+          if (data.vehicleIds.length) {
+            await tx.fitment.createMany({
+              data: data.vehicleIds.map((vehicleId) => ({
+                partId: id,
+                vehicleId,
+              })),
+              skipDuplicates: true,
+            });
+          }
+        }
+        if (partNumbers) {
+          await tx.partNumber.deleteMany({ where: { partId: id } });
+          if (partNumbers.length) {
+            await tx.partNumber.createMany({
+              data: partNumbers.map((n) => ({ ...n, partId: id })),
+            });
+          }
+        }
       });
-      return toAdminPart(row);
     } catch (error) {
       mapPrismaError(error);
     }

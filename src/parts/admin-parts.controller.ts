@@ -18,6 +18,7 @@ import {
   ApiCreatedResponse,
   ApiCookieAuth,
   ApiForbiddenResponse,
+  ApiNoContentResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
@@ -70,9 +71,10 @@ export class AdminPartsController {
   @ApiOperation({
     summary: 'Update a part',
     description:
-      'Send only the fields that change. vehicleIds is the whole set of vehicles the part fits. Returns the updated part in the same shape as GET.',
+      'Send only the fields that change. vehicleIds is the whole set of vehicles the part fits. Answers 204 without a body: the client already holds what it sent.',
   })
-  @ApiOkResponse({ type: AdminPartDto })
+  @HttpCode(204)
+  @ApiNoContentResponse({ description: 'The part is updated' })
   @ApiBadRequestResponse({
     description: 'Invalid fields, or an unknown category or vehicle',
   })
@@ -81,7 +83,7 @@ export class AdminPartsController {
   async updatePart(
     @Param('id', ParseIntPipe) id: number,
     @Body() body: UpdatePartDto,
-  ): Promise<AdminPartDto> {
+  ): Promise<void> {
     return this.partsService.updatePartForAdmin(id, body);
   }
 

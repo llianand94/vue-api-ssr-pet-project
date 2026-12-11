@@ -20,6 +20,10 @@ describe('API (e2e)', () => {
   const findPart = vi.fn();
   const findUser = vi.fn();
   const updatePart = vi.fn();
+  const deleteFitments = vi.fn();
+  const createFitments = vi.fn();
+  const deleteNumbers = vi.fn();
+  const createNumbers = vi.fn();
   const createPart = vi.fn();
   const deletePart = vi.fn();
   const countParts = vi.fn();
@@ -55,26 +59,32 @@ describe('API (e2e)', () => {
       },
     );
 
+    // the update runs in a transaction: the callback gets the same fake as its client
+    const db = {
+      category: { findMany },
+      vehicle: { findMany: findVehicles },
+      part: {
+        findMany: findPartSlugs,
+        findUnique: findPart,
+        update: updatePart,
+        create: createPart,
+        delete: deletePart,
+        count: countParts,
+      },
+      fitment: { deleteMany: deleteFitments, createMany: createFitments },
+      partNumber: { deleteMany: deleteNumbers, createMany: createNumbers },
+      $transaction: (callback: (tx: unknown) => unknown) => callback(db),
+      // the full-text part of the search
+      $queryRaw: vi.fn().mockResolvedValue([]),
+      user: { findUnique: findUser },
+    };
+
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
       // every test logs in: the limit is tested in login-throttle.e2e-spec.ts
       .overrideGuard(ThrottlerGuard)
       .useValue({ canActivate: () => true })
       .overrideProvider(PrismaService)
-      .useValue({
-        category: { findMany },
-        vehicle: { findMany: findVehicles },
-        part: {
-          findMany: findPartSlugs,
-          findUnique: findPart,
-          update: updatePart,
-          create: createPart,
-          delete: deletePart,
-          count: countParts,
-        },
-        // the full-text part of the search
-        $queryRaw: vi.fn().mockResolvedValue([]),
-        user: { findUnique: findUser },
-      })
+      .useValue(db)
       .compile();
 
     app = moduleRef.createNestApplication();
@@ -233,17 +243,9 @@ describe('API (e2e)', () => {
       categoryId: 2,
       vehicleIds: [3, 6],
     };
-    const updated = {
-      id: 2,
-      ...body,
-      specs: null,
-      partNumbers: [{ number: 'W 712/95' }],
-      fitments: [{ vehicle: { id: 3, make: 'BMW' } }],
-    };
-
     beforeEach(() => {
       updatePart.mockReset();
-      updatePart.mockResolvedValue(updated);
+      createNumbers.mockReset();
     });
 
     it('answers 401 without a cookie', async () => {
@@ -264,26 +266,16 @@ describe('API (e2e)', () => {
       expect(updatePart).not.toHaveBeenCalled();
     });
 
-    it('updates the part for an admin and returns the whole part', async () => {
+    it('updates the part for an admin and answers 204 without a body', async () => {
       const cookie = await login(users.admin.email);
       const res = await request(app.getHttpServer())
         .patch('/api/admin/parts/2')
         .set('Cookie', cookie)
         .send(body)
-        .expect(200);
+        .expect(204);
 
-      expect(res.body).toEqual({
-        id: 2,
-        slug: 'oil-filter-mann',
-        name: 'Oil filter',
-        brand: 'MANN-FILTER',
-        description: 'Spin-on oil filter',
-        price: null,
-        categoryId: 2,
-        specs: null,
-        partNumbers: ['W 712/95'],
-        vehicles: [{ id: 3, make: 'BMW' }],
-      });
+      expect(res.body).toEqual({});
+      expect(updatePart).toHaveBeenCalledTimes(1);
     });
 
     it('passes the part numbers on to the database', async () => {
@@ -292,11 +284,11 @@ describe('API (e2e)', () => {
         .patch('/api/admin/parts/2')
         .set('Cookie', cookie)
         .send({ partNumbers: ['W 712/95'] })
-        .expect(200);
+        .expect(204);
 
-      expect(updatePart.mock.calls[0][0].data.partNumbers).toEqual({
-        deleteMany: {},
-        create: [{ number: 'W 712/95', numberNormalized: 'W71295' }],
+      expect(deleteNumbers).toHaveBeenCalledWith({ where: { partId: 2 } });
+      expect(createNumbers).toHaveBeenCalledWith({
+        data: [{ number: 'W 712/95', numberNormalized: 'W71295', partId: 2 }],
       });
     });
 
